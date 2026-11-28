@@ -72,6 +72,15 @@ This doc covers stages A and B. It will grow with C.
 
 Lift detection, the stall check, the battery cut-off and the 15-minute cap are unchanged.
 
+### First run of stage B, and what the recording showed
+November 28th, 2026: Will reported that the robot only spun. A 20-second recording
+(`robot.py view --record`) showed three things. The heading estimate was right: it turned the same
+way as the LiDAR picture in 45 of 45 steps. The robot turned the opposite way to the one it was told
+in 49 of 50 steps. Told to drive forward, it moved backward. So both motors were running in reverse:
+`INVERT_MOTOR_L` and `INVERT_MOTOR_R` were each the wrong way round. The M6b logic did not care which
+way was forward, which is why this only showed now. Both flags are corrected, and a turn on the spot
+now keeps going one way once begun instead of choosing afresh each scan. Not yet re-tested.
+
 ## How it connects to the rest of the project
 - **Uses M6b:** the firmware, the Wi-Fi console and the update-over-Wi-Fi routine.
 - **The hub is not involved.** `alarmbot/scan` is a development topic; Home Assistant and the

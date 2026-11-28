@@ -34,6 +34,7 @@ float target_room_deg = 0;         // the heading to hold, in the room's frame
 float target_free_mm = 0;          // how much room there is along it
 uint32_t last_rotation = 0;
 uint32_t no_way_since_ms = 0;      // when every direction first became blocked; 0 = not blocked
+float spin_direction = 0;          // while turning on the spot: +1 clockwise, -1 anticlockwise, 0 = not
 
 // ---- someone approaching (seen while resting) ----
 uint16_t rest_baseline[SLICES];    // the scan when the robot came to rest
@@ -60,6 +61,7 @@ float wrap(float degrees) {
 void go(Step next) {
   step = next;
   step_start_ms = millis();
+  spin_direction = 0;
   if (next != Step::Run) have_target = false;
 }
 
@@ -155,10 +157,14 @@ bool chooseDirection() {
 void driveToTarget() {
   const float error = wrap(target_room_deg - pose::headingDeg());  // + = need to turn clockwise
 
-  if (fabsf(error) > NAV_SPIN_ABOVE_DEG) {
-    // Facing well away from where it wants to go: turn on the spot first.
-    const float direction = error > 0 ? 1.0f : -1.0f;
-    drive::command(TURN_SPEED * direction, -TURN_SPEED * direction);
+  // Facing well away from where it wants to go: turn on the spot first. Once a
+  // turn has begun it keeps going the same way until it is nearly round. A
+  // target almost directly behind is as near one way as the other, and choosing
+  // afresh each time would make it rock back and forth.
+  if (spin_direction != 0 && fabsf(error) < NAV_SPIN_ABOVE_DEG * 0.6f) spin_direction = 0;
+  if (spin_direction == 0 && fabsf(error) > NAV_SPIN_ABOVE_DEG) spin_direction = error > 0 ? 1.0f : -1.0f;
+  if (spin_direction != 0) {
+    drive::command(TURN_SPEED * spin_direction, -TURN_SPEED * spin_direction);
     return;
   }
 

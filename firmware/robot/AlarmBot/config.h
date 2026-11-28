@@ -36,8 +36,15 @@ constexpr int PIN_LIDAR_EN = 38;  // HIGH powers the LiDAR's 5 V buck
 constexpr int PIN_BATTERY_ADC = 1;
 
 // Directions found in the motor test: forward gives positive counts on both wheels.
-constexpr bool INVERT_MOTOR_L = false;
-constexpr bool INVERT_MOTOR_R = true;
+// "Forward" must mean the same thing to the motors, the encoders and the LiDAR.
+// The LiDAR's front was confirmed with the viewer, and the encoders agree with
+// it. A recording on November 28th, 2026 showed that with L = false, R = true
+// both wheels ran the other way: told to go forward the robot went backward,
+// and told to turn one way it turned the other, so it spun instead of steering.
+// To re-check: `start` with the wheels off the ground and nothing near; both
+// wheels must turn so as to carry the robot towards its LiDAR front.
+constexpr bool INVERT_MOTOR_L = true;
+constexpr bool INVERT_MOTOR_R = false;
 constexpr bool INVERT_ENC_L = true;
 constexpr bool INVERT_ENC_R = true;
 
