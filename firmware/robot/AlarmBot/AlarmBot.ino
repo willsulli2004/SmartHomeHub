@@ -152,10 +152,17 @@ void publishScan() {
                    "{\"t\":%lu,\"s\":\"%s\",\"x\":%.2f,\"y\":%.2f,\"h\":%.0f,\"d\":[",
                    (unsigned long)millis(), stateName(), pose::x(), pose::y(), pose::headingDeg());
   const uint16_t *slice = lidar::slices();
-  for (int i = 0; i < lidar::SLICES && n < (int)sizeof(payload) - 8; i++) {
+  for (int i = 0; i < lidar::SLICES && n < (int)sizeof(payload) - 60; i++) {
     n += snprintf(payload + n, sizeof(payload) - n, i == 0 ? "%u" : ",%u", (unsigned)(slice[i] / 10));
   }
-  snprintf(payload + n, sizeof(payload) - n, "]}");
+  // What the chase logic is doing, where it is steering ("g") and where it last
+  // saw someone approach from ("p"), as bearings from the robot; null if none.
+  char goal[12] = "null", person[12] = "null";
+  float bearing;
+  if (state == State::Fleeing && chase::target(bearing)) snprintf(goal, sizeof(goal), "%.0f", bearing);
+  if (state == State::Fleeing && chase::threat(bearing)) snprintf(person, sizeof(person), "%.0f", bearing);
+  snprintf(payload + n, sizeof(payload) - n, "],\"a\":\"%s\",\"g\":%s,\"p\":%s}",
+           state == State::Fleeing ? chase::activity() : "-", goal, person);
   net::publish("alarmbot/scan", payload, 0, false);
 }
 
@@ -333,6 +340,8 @@ void printStatus() {
       lifted ? " LIFTED" : "", drive::odometryMetres(), drive::speedMetresPerSecond(),
       lidar::rotationsPerSecond(), seen ? distance_mm : 0.0f, seen ? bearing_deg : 0.0f,
       state == State::Fleeing ? chase::activity() : "-", chase::stalls());
+  console.printf("        position %.2f m right, %.2f m ahead, facing %.0f deg, %.2f m from start%s\n", pose::x(), pose::y(),
+                 pose::headingDeg(), pose::distanceFromStart(), pose::gyroReversed() ? " (gyro reversed)" : "");
 }
 
 void printHelp() {

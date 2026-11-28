@@ -13,11 +13,11 @@ It is built in three stages, each one upload over Wi-Fi and tested before the ne
 
 | Stage | What | State |
 |---|---|---|
-| A | See what the robot sees: scan streaming, a browser viewer, position tracking, a LiDAR test | built, not yet run on the robot |
-| B | Steer for the best gap, away from the start and from where it has been; faster | not started |
+| A | See what the robot sees: scan streaming, a browser viewer, position tracking, a LiDAR test | working: Will ran the viewer and corrected the LiDAR's front offset with it |
+| B | Steer for the best gap, away from the start and from where it has been; faster | built, not yet run on the robot |
 | C | Find and avoid the person | not started; needs recordings from stage A |
 
-This doc covers stage A. It will grow with B and C.
+This doc covers stages A and B. It will grow with C.
 
 ## What was built (stage A)
 **Firmware** (`firmware/robot/AlarmBot/`):
@@ -50,6 +50,27 @@ This doc covers stage A. It will grow with B and C.
 - `docs/robot-integration.md` — changed. The `alarmbot/scan` development topic.
 - `docs/MILESTONES.md` — changed. An M6c row and section.
 - `pytest.ini` — changed. Runs the new tests.
+
+## What was built (stage B)
+- `chase.cpp`, `chase.h` — rewritten. Ten times a second it scores all 72 directions and steers
+  for the best: most room for the robot's width, away from the start, not over old ground, away
+  from where someone approached, and without a needless turn. It holds the heading with the gyro
+  between scans, sets its speed by the room ahead, rests once it is 3 metres from the start (or as
+  far as a small room allows), and runs again when it sees something move towards it.
+- `pose.cpp`, `pose.h` — changed. Works out by itself which way the gyro counts a turn, by
+  comparing it with the wheels during real turns, so the IMU's mounting does not matter.
+- `drive.cpp`, `drive.h` — changed. Reports the difference between the two wheels, for that check.
+- `config.h` — changed. `MAX_SPEED` raised from 0.5 to 0.8 (Will's decision), `MIN_RUN_SPEED`, the
+  robot's half-width, and the `NAV_...` settings. `CRUISE_SPEED` and the two `OBSTACLE_...`
+  distances are gone. `LIDAR_FRONT_OFFSET_DEG` is 0, corrected by Will with the viewer.
+- `AlarmBot.ino` — changed. The scan message also carries what the chase logic is doing, the
+  direction it is steering for and the direction it was approached from. The status output has a
+  second line with the position.
+- `viewer.html`, `viewer.py` — changed. Draws the steering direction in green and the approach
+  direction in red, and shows what the robot is doing.
+- `docs/robot-navigation.md`, `firmware/robot/README.md`, `CLAUDE.md` — changed to match.
+
+Lift detection, the stall check, the battery cut-off and the 15-minute cap are unchanged.
 
 ## How it connects to the rest of the project
 - **Uses M6b:** the firmware, the Wi-Fi console and the update-over-Wi-Fi routine.
@@ -89,13 +110,54 @@ the floor. Walk a slow lap around it at 1 to 2 metres, walk towards it and away 
 still for 10 seconds. **Pass: `walk.jsonl` exists in the repo folder and has grown.** Tell Claude;
 the file stays on this PC.
 
+## How to test (stage B)
+**The first run is with the wheels off the ground.** The driving logic is new and the speed cap is
+higher. Keep `robot.py view` open throughout.
+
+**B1. Off the ground.** `start`. **Pass: after the LiDAR spins up the wheels run, a green
+"steering for" line appears in the viewer, and "Doing" reads `run`. Moving a box around the robot
+makes the green line swing away from it. `stop` stops the wheels.**
+
+**B2. Turn sense.** Still off the ground is not enough for this one: put it on the floor, press
+**LiDAR on**, switch to **Room** view and turn the robot a full turn by hand with the wheels
+rolling. **Pass: the walls stay put and the triangle turns the same way you turned it.** If the
+status output's second line says `(gyro reversed)`, that is the firmware having corrected itself,
+not a fault.
+
+**B3. First floor run.** In the largest clear space you have, `start`, ready to pick it up.
+**Pass: it drives away from where it started in a fairly straight line instead of circling, avoids
+walls and furniture, and the trail in Room view matches what it did.**
+
+**B4. From beside the bed.** Start it where it will live. **Pass: it leaves that area and ends up
+across the room; "Distance from start" climbs to about 3 m, or as far as the room allows.**
+
+**B5. Rest.** **Pass: once about 3 m away it stops, and "Doing" reads `rest`.** In a small room
+this happens after about 15 seconds instead.
+
+**B6. Run again.** Walk towards it while it rests. **Pass: before you reach it, it sets off again,
+a red "approached from" line points roughly at you, and it leaves in another direction.**
+
+**B7. Speed.** In a long clear run it should be visibly faster than before. **Pass: it reaches
+speed in the open and slows as it nears things, with no hard hits.** If it clips corners, raise
+`ROBOT_HALF_WIDTH_MM`.
+
+**B8. Still catchable.** Pick it up mid-run and while it rests. **Pass: both stop the alarm in
+about a second.**
+
+**B9. With the hub.** Ring the alarm and repeat B4 to B8. **Pass: as above, and the dashboard shows
+the catch as `real` with a sensible distance.**
+
 Checks Claude ran:
 - `robot.py compile --example`: no errors or warnings, 37% of the app slot.
 - `pytest`: 254 passed (17 new).
 - The page was opened in a browser in `--demo` mode: Robot view and Room view both draw the made-up
   room correctly as the made-up robot moves and turns, which checks the page's geometry.
-- Not run: anything on the robot. The firmware's turn direction and position tracking are unproven
-  until steps 7 and 8.
+- A line-by-line Python copy of the steering was run in a simulated 5 m by 4 m bedroom from four
+  starting positions, a room too small to reach the rest distance, and a 1 m wide corridor. In
+  every case it headed away from the start without touching anything; in the bedroom it reached
+  3 m in about 7 seconds. The copy is not in the repo, and the simulated robot is ideal: no wheel
+  slip, no sensor noise, a guessed top speed.
+- Not run: stage B on the robot. Its speeds, steering gain and weights are first guesses.
 
 ## Deviations from the plan
 - **Position tracking was built in stage A** instead of B, because the viewer's Room view and the
@@ -103,8 +165,10 @@ Checks Claude ran:
 - **A demo mode was added** so the page can be checked without the robot.
 
 ## Known limitations / follow-ups
-- **The turn direction is a sign in the firmware that has not been checked on the robot.** If Room
-  view turns the wrong way in step 7, it is a one-character fix.
+- **Stage B's numbers are untuned.** The steering gain, the weights and the half-width are first
+  guesses that worked in simulation.
+- **The turn direction is now worked out automatically** from the first real turns. Until it has
+  seen one, it assumes the gyro counts the same way as the wheels.
 - **Position drifts.** It is dead reckoning: wheel slip and gyro drift add up. It is meant for the
   minutes of a chase.
 - **Distance needs the `cal` step** before step 8 means anything.
@@ -112,5 +176,9 @@ Checks Claude ran:
   message small. Thin things between slices can be missed in the picture; the robot's own obstacle
   checks still use every point.
 - **The viewer shows about 3 scans a second** of the LiDAR's 10.
-- **The driving has not changed yet.** The robot still circles until stage B.
+- **A person is only noticed while the robot rests.** Moving, it cannot tell a person from
+  furniture; that is stage C.
+- **Anything that moves near a resting robot sets it off:** a door, a pet, a curtain.
+- **It does not know the room's layout,** only where it has been. It can still pick a dead end.
+- **There is no automated test of the steering in the repo.** The simulation was a one-off.
 - **`alarmbot/scan` adds about 1.2 kB a second** of Wi-Fi traffic while the LiDAR runs.

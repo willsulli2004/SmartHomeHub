@@ -170,8 +170,8 @@ Configure).
 
 Everything tunable is in `AlarmBot/config.h`, with a comment on each value.
 
-- **Speed.** `MAX_SPEED` is a hard cap at half speed for first runs. `CRUISE_SPEED` and `TURN_SPEED`
-  must stay at or under it.
+- **Speed.** `MAX_SPEED` is the hard cap, 80% since November 28th, 2026. It is only reached with
+  2 metres of clear room ahead (`NAV_FAST_ROOM_MM`); `MIN_RUN_SPEED` is the pace in tight spaces.
 - **Lift detection.** `LIFT_TILT_DEG` (25°), `LIFT_BEGIN_MS` (200 ms before the motors stop) and
   `LIFT_CAUGHT_MS` (1.2 s held = caught). If bumps or ramps trigger it, raise the angle. If pick-ups
   are missed, lower it. The robot only sees tilt, so a perfectly level lift is not detected.
@@ -181,7 +181,11 @@ Everything tunable is in `AlarmBot/config.h`, with a comment on each value.
   `near ... @ N` on the status line. It should say about 0. If it says 90, set the offset to 90. Then
   move the object to the robot's right: it should read about 90, and if it reads about 270 (or −90),
   flip `LIDAR_ANGLES_CLOCKWISE`.
-- **Obstacle distances.** `OBSTACLE_STOP_MM` (turn away) and `OBSTACLE_SLOW_MM` (start steering).
+- **Steering.** The `NAV_...` values: the robot's width, how much room a direction needs, how far
+  from the start it rests, and how much each consideration counts when it picks a direction.
+  [docs/robot-navigation.md](../../docs/robot-navigation.md) explains each one.
+- **Width.** `ROBOT_HALF_WIDTH_MM` is half the robot's width plus a margin. If it clips corners,
+  raise it; if it refuses gaps it would fit through, lower it.
 - **Shell.** `LIDAR_MIN_VALID_MM` ignores returns closer than 15 cm, which are the robot's own body.
 
 These are in the firmware, not in the app, for now. Moving the ones worth tuning live (speed, lift
@@ -190,7 +194,7 @@ angle) into Home Assistant is a follow-up; see [docs/robot-navigation.md](../../
 ## Safety built in
 
 - The motor driver is in standby at boot and whenever the robot is not in a chase.
-- Speed is capped by `MAX_SPEED`, and duty is scaled so the motors never see more than 6 V.
+- Speed is capped by `MAX_SPEED` (80%), and duty is scaled so the motors never see more than 6 V.
 - A wheel that has power but does not turn for 0.3 s cuts the motors; the robot then backs out. Six
   stalls in one chase end it with the state `error`.
 - No chase starts, and a running one ends, at or below 6.4 V.
@@ -204,5 +208,6 @@ angle) into Home Assistant is a follow-up; see [docs/robot-navigation.md](../../
 
 - **Tuning from the app.** The numbers are in `config.h`.
 - **Deep sleep** and waking before the alarm (section 8 of the robot guide). The robot stays awake.
-- **Following or fleeing from a person** specifically. It avoids whatever is near.
+- **Recognising a person while it is moving.** It runs from someone who approaches while it is
+  resting; on the move it avoids whatever is near.
 - **Touch pads** on GPIO2.

@@ -36,6 +36,10 @@ void resetOdometry();
 // encoders directly, so it also works when the robot is pushed by hand.
 float takeForwardMetres();
 
+// How much more the left wheel has turned forward than the right since this was
+// last called, in counts. Positive means the robot turned clockwise.
+long takeTurnCounts();
+
 // Raw counts since boot, forward positive, for calibration.
 long rawCountLeft();
 long rawCountRight();

@@ -5,7 +5,9 @@
   nothing loaded from the internet.
 
   Each scan from the robot is 72 distances, one per 5-degree slice, slice 0 straight
-  ahead and going clockwise, with the robot's own estimate of where it is.
+  ahead and going clockwise, with the robot's own estimate of where it is, what the
+  chase logic is doing (a), the direction it is steering for (g) and the direction it
+  last saw someone approach from (p).
 -->
 <html lang="en">
 <head>
@@ -49,6 +51,7 @@
   <table>
     <tr><td>Connection</td><td id="online">?</td></tr>
     <tr><td>State</td><td id="state">?</td></tr>
+    <tr><td>Doing</td><td id="activity">-</td></tr>
     <tr><td>Battery</td><td id="battery">?</td></tr>
     <tr><td>Tilt</td><td id="tilt">?</td></tr>
     <tr><td>Scans received</td><td id="count">0</td></tr>
@@ -162,6 +165,16 @@ function draw() {
     ctx.beginPath(); ctx.arc(nearest.X, nearest.Y, 8, 0, Math.PI * 2); ctx.stroke();
   }
 
+  // Where it is steering (green line) and where it saw someone approach from (red line).
+  function ray(bearingDeg, colour, label) {
+    if (typeof bearingDeg !== "number") return;
+    const [ox, oy] = place(0, 0), [tx, ty] = place(bearingDeg, 1.2);
+    ctx.strokeStyle = colour; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.fillStyle = colour; ctx.font = "11px system-ui"; ctx.textAlign = "left"; ctx.fillText(label, tx + 6, ty + 4);
+  }
+  ray(scan.p, "#ef6b6b", "approached from");
+  ray(scan.g, "#7fd18b", "steering for");
+
   // The robot: a triangle pointing the way it faces.
   const [bx, by] = view === "robot" ? [cx, cy] : [cx + rx * scale, cy - ry * scale];
   const a = view === "robot" ? 0 : heading;
@@ -179,6 +192,7 @@ function onScan(s) {
   $("note").style.display = "none";
   $("count").textContent = scans;
   $("state").textContent = s.s || "?";
+  $("activity").textContent = s.a || "-";
   const x = s.x || 0, y = s.y || 0, heading = (s.h || 0) * Math.PI / 180;
   $("pos").textContent = x.toFixed(2) + " m / " + y.toFixed(2) + " m";
   $("heading").textContent = Math.round(s.h || 0) + "°";

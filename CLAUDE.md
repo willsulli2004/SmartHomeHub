@@ -244,7 +244,8 @@ Folders are created by the milestone that first needs them.
 These apply to `firmware/robot/` only. The details are in `firmware/robot/AlarmBot/config.h`.
 - **Motor voltage:** the motors are rated 6 V on a pack that reaches 8.4 V. Duty is always scaled by
   6 V over the battery voltage. Never write a raw duty.
-- **Speed cap:** `MAX_SPEED` is a hard limit. Do not raise it without Will saying so.
+- **Speed cap:** `MAX_SPEED` is a hard limit, 0.8 since Will approved it on November 28th, 2026 (it
+  was 0.5). Do not raise it without Will saying so.
 - **Stall check stays on:** a stalled motor can draw more than the TB6612's 1.2 A continuous rating.
 - **Battery cut-off:** no driving at or below 6.4 V.
 - **LiDAR power sequence:** wait 2 s after EN goes high; before cutting power, end Serial1 and set

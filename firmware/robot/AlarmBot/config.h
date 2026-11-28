@@ -45,11 +45,12 @@ constexpr bool INVERT_ENC_R = true;
 constexpr float MOTOR_VOLTS = 6.0f;      // the motors' rating; duty is scaled so 1.0 = 6 V average
 constexpr int PWM_HZ = 20000;
 constexpr int PWM_BITS = 10;
-// SAFETY: the fastest the chase logic may ask for, as a fraction of 6 V. Kept at
-// half speed for first runs. Raise it only after the chase has been watched.
-constexpr float MAX_SPEED = 0.5f;
-constexpr float CRUISE_SPEED = 0.45f;    // driving straight
-constexpr float TURN_SPEED = 0.40f;      // turning on the spot
+// SAFETY: the fastest the chase logic may ask for, as a fraction of 6 V. Raised
+// from 0.5 to 0.8 on November 28th, 2026 at Will's request. It is only reached
+// with clear space ahead (NAV_FAST_ROOM_MM); near obstacles the robot slows down.
+constexpr float MAX_SPEED = 0.8f;
+constexpr float MIN_RUN_SPEED = 0.30f;   // the slowest it drives forward, in tight spaces
+constexpr float TURN_SPEED = 0.40f;      // turning on the spot, and backing out
 constexpr float SLEW_PER_S = 2.5f;       // how fast a command may change, so the body stays level
 
 // Stall: power is on but a wheel is not turning. The motors can draw more than the
@@ -84,10 +85,38 @@ constexpr uint32_t LIFT_CAUGHT_MS = 1200;   // held this long = caught
 constexpr float LIDAR_FRONT_OFFSET_DEG = 0.0f;
 constexpr bool LIDAR_ANGLES_CLOCKWISE = true;
 constexpr float LIDAR_MIN_VALID_MM = 150.0f;   // closer returns are the robot's own shell
-constexpr float OBSTACLE_STOP_MM = 350.0f;     // something this close ahead: turn away
-constexpr float OBSTACLE_SLOW_MM = 700.0f;     // start steering away from this distance
 constexpr uint32_t LIDAR_WARMUP_MS = 2000;     // wait after power-on before sending commands
 constexpr uint32_t LIDAR_STALE_MS = 600;       // no full rotation for this long = no LiDAR data
+
+// ---- navigation (chase.cpp; explained in docs/robot-navigation.md) ----
+// The robot's half-width plus a safety margin. A direction is blocked by anything
+// closer than this to the line the robot would drive along. Measure the robot
+// across its widest point, halve it, and add about 6 cm.
+constexpr float ROBOT_HALF_WIDTH_MM = 200.0f;
+constexpr float NAV_OPEN_MM = 4000.0f;         // beyond this, or nothing seen, counts as open space
+constexpr float NAV_MIN_FREE_MM = 300.0f;      // a direction needs at least this much room to be chosen
+constexpr float NAV_FAST_ROOM_MM = 2000.0f;    // this much room ahead or more = full speed
+constexpr float NAV_SPIN_ABOVE_DEG = 55.0f;    // target further round than this: turn on the spot first
+constexpr float NAV_STEER_PER_DEG = 0.008f;    // how hard it steers per degree off its heading
+constexpr float NAV_STEER_MAX = 0.30f;         // the most the two wheels may differ by, each way
+// How much each thing counts when scoring a direction. Bigger = matters more.
+constexpr float NAV_W_ROOM = 1.0f;             // room to drive
+constexpr float NAV_W_AWAY = 0.9f;             // leads away from where the chase started
+constexpr float NAV_W_VISITED = 0.6f;          // penalty for ground already covered
+constexpr float NAV_W_THREAT = 1.2f;           // penalty for heading towards whoever approached
+constexpr float NAV_W_KEEP = 0.35f;            // stick with the direction already chosen
+constexpr float NAV_W_TURN = 0.25f;            // penalty for a big turn
+// Resting: once this far from the start it stops and watches for someone coming.
+constexpr float NAV_REST_DISTANCE_M = 3.0f;
+// If the room is too small for that: after this long, it rests wherever it is
+// about as far from the start as it has managed to get, if that is at least
+// NAV_SETTLE_MIN_M.
+constexpr uint32_t NAV_SETTLE_AFTER_MS = 15000;
+constexpr float NAV_SETTLE_MIN_M = 1.5f;
+constexpr float NAV_APPROACH_RANGE_MM = 2500.0f;  // only things nearer than this can wake it
+constexpr float NAV_APPROACH_STEP_MM = 250.0f;    // nearer by this much since it stopped = approaching
+constexpr uint32_t NAV_MIN_RUN_MS = 5000;         // after being approached, run this long before resting again
+constexpr uint32_t NAV_THREAT_MEMORY_MS = 8000;   // how long it keeps avoiding the direction it was approached from
 
 // ---- chase ----
 constexpr uint32_t CHASE_MAX_MS = 15UL * 60UL * 1000UL;   // give up after 15 minutes with no stop

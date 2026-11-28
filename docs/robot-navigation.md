@@ -9,30 +9,58 @@ any refinement.
 
 ## What it does now
 
-All of it is in `chase.cpp`. Each loop it looks at three numbers from the last full LiDAR rotation:
-the closest return **ahead** (30° either side of straight ahead), on the **left** and on the
-**right** (the 70° beyond that on each side). Then:
+*Updated November 28th, 2026 for stage B of M6c. The first version, which only steered away from the
+nearer side and drifted in circles, is described in git history.*
 
-| Step | When | What |
-|---|---|---|
-| Wait for LiDAR | the first 2 seconds of a chase | stand still while the LiDAR spins up |
-| Cruise | nothing close ahead | drive forward; veer away from a side closer than 70 cm; slow a little if something is within 70 cm ahead |
-| Turn | something within 35 cm ahead | turn on the spot towards the side with more room, until the way is clear |
-| Back out, turn away | a wheel stalled | reverse half a second, turn, try again |
-| Blind | no LiDAR data | slow forward runs with alternating turns; the stall check is the only sense |
+All of it is in `chase.cpp`, and every number it uses is in `config.h` under "navigation".
 
-It runs away from nothing in particular. It does not know where the person is.
+**Ten times a second,** when a LiDAR rotation completes, it scores each of 72 directions (every 5°)
+and picks the best:
+
+| A direction scores higher when | Setting |
+|---|---|
+| there is more room to drive along it, allowing for the robot's width | `NAV_W_ROOM`, `ROBOT_HALF_WIDTH_MM` |
+| it leads away from where the chase started | `NAV_W_AWAY` |
+| it does not lead back over ground already covered (a grid of half-metre squares remembers) | `NAV_W_VISITED` |
+| it leads away from where someone was last seen approaching | `NAV_W_THREAT` |
+| it is close to the direction already chosen, so it does not dither | `NAV_W_KEEP` |
+| it needs less of a turn | `NAV_W_TURN` |
+
+A direction with less than 30 cm of room is not considered at all.
+
+**Between rotations** it holds the chosen heading with the gyro, so it drives straight even though
+the two motors are not identical. If the chosen direction is more than 55° round, it turns on the spot
+first.
+
+**Speed** depends on the room along the chosen direction: 30% with little room, rising to the 80% cap
+with 2 metres or more, and eased off while it is still turning.
+
+**Resting.** Once it is 3 metres from the start it stops and watches. Because it is standing still,
+anything that gets nearer between scans must be moving towards it. When that happens it remembers
+the direction, runs for at least 5 seconds, and avoids that direction for 8. In a room too small to
+get 3 metres away, it rests after 15 seconds wherever it is about as far as it has managed to get.
+
+**When things go wrong:** a stalled wheel makes it back out and turn towards the more open side;
+being boxed in makes it turn on the spot, then back out; with no LiDAR data it creeps forward in
+short legs.
+
+**Where it thinks it is** comes from `pose.cpp`: distance from the wheel encoders and turning from
+the gyro, relative to where the chase started. It works out by itself which way the gyro counts a
+turn, by comparing it with the wheels.
+
+`robot.py view` shows all of this live: the scan, the direction it is steering for (green line), the
+direction it was approached from (red line), and in Room view its trail and the start.
 
 ## What is weak about it
 
-1. **It does not flee from the person.** It only avoids things. If you stand still, it wanders off;
-   if you approach from the side, it may turn towards you.
-2. **Three numbers throw away most of the scan.** A chair leg and a wall look the same. Gaps it
-   could drive through are not seen as gaps.
+1. **It only notices a person while it is resting.** On the move it avoids things and heads away
+   from the start, but does not know which thing is you. Stage C of M6c addresses this.
+2. **(Addressed in stage B.)** It used to look at three numbers; it now scores all 72 directions.
 3. **It cannot see behind decisions.** Turning "towards the roomier side" uses only the 70° arcs, so
    it can turn into a dead end.
 4. **It can oscillate** in a corner: turn left, see the other wall, turn right.
-5. **It has no memory.** It will revisit the same dead end.
+5. **(Partly addressed in stage B.)** It remembers which half-metre squares it has been in, but not
+   which of them were dead ends.
 6. **Fixed speeds.** It does not slow for tight spaces or speed up in the open, and the two motors
    differ by about 2%, so "straight" drifts.
 7. **Low obstacles and drops are invisible.** The LiDAR sees one horizontal slice. A cable, a rug

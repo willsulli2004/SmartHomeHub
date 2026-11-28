@@ -21,6 +21,10 @@ float y();
 float headingDeg();          // -180..180, clockwise positive
 float distanceFromStart();   // metres, straight line
 
+// True if the gyro turned out to count turns the other way round from the
+// wheels and has been corrected for. Worked out from the first real turns.
+bool gyroReversed();
+
 // The direction of the starting point as seen from the robot now, as a bearing:
 // 0 = straight ahead, clockwise positive, -180..180.
 float bearingToStartDeg();

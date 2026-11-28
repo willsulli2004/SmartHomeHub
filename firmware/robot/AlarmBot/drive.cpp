@@ -212,6 +212,22 @@ float takeForwardMetres() {
   return counts / counts_per_metre;
 }
 
+long takeTurnCounts() {
+  static long last_l = 0, last_r = 0;
+  static bool first = true;
+  long left, right;
+  readCounts(left, right);
+  if (first) {
+    last_l = left;
+    last_r = right;
+    first = false;
+  }
+  const long turned = (left - last_l) - (right - last_r);
+  last_l = left;
+  last_r = right;
+  return turned;
+}
+
 long rawCountLeft() {
   long l, r;
   readCounts(l, r);

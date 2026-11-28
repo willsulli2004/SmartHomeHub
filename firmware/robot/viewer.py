@@ -222,8 +222,8 @@ def demo_scan(elapsed_s: float) -> dict[str, Any]:
                 if lo - 1e-9 <= hit <= hi + 1e-9:
                     best = min(best, step)
         distances.append(0 if best >= 12.0 else round(best * 100))
-    return {"t": round(elapsed_s * 1000), "s": "idle", "x": round(x, 2), "y": round(y, 2),
-            "h": round(heading), "d": distances}
+    return {"t": round(elapsed_s * 1000), "s": "fleeing", "x": round(x, 2), "y": round(y, 2),
+            "h": round(heading), "d": distances, "a": "run", "g": 15, "p": None}
 
 
 def run_demo(port: int = 8765, open_browser: bool = True) -> None:
