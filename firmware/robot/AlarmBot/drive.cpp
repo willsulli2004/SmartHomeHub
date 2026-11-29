@@ -158,8 +158,9 @@ void update(float battery_volts) {
   if (output_l == 0 && output_r == 0 && target_l == 0 && target_r == 0) {
     shortBrake();
   } else {
-    writeMotor(PIN_AIN1, PIN_AIN2, PIN_PWMA, output_l, INVERT_MOTOR_L, battery_volts);
-    writeMotor(PIN_BIN1, PIN_BIN2, PIN_PWMB, output_r, INVERT_MOTOR_R, battery_volts);
+    // The left wheel is on the driver's channel B and the right on channel A.
+    writeMotor(PIN_BIN1, PIN_BIN2, PIN_PWMB, output_l, INVERT_MOTOR_L, battery_volts);
+    writeMotor(PIN_AIN1, PIN_AIN2, PIN_PWMA, output_r, INVERT_MOTOR_R, battery_volts);
   }
 
   // Stall check: a wheel had real power for the whole window and barely turned.

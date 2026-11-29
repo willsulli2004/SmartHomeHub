@@ -79,7 +79,17 @@ way as the LiDAR picture in 45 of 45 steps. The robot turned the opposite way to
 in 49 of 50 steps. Told to drive forward, it moved backward. So both motors were running in reverse:
 `INVERT_MOTOR_L` and `INVERT_MOTOR_R` were each the wrong way round. The M6b logic did not care which
 way was forward, which is why this only showed now. Both flags are corrected, and a turn on the spot
-now keeps going one way once begun instead of choosing afresh each scan. Not yet re-tested.
+now keeps going one way once begun instead of choosing afresh each scan.
+
+**That diagnosis was half wrong.** With both flags reversed, Will found the robot drove straight but
+backward, into things it could not see, because it was watching the other end. Driving straight
+means turns were now right; backward means forward was now wrong. Together with the first run
+(forward right, turns mirrored) that leaves one explanation: the two motors are on each other's
+driver channels. Will's bench values had the directions right all along. The recording's "it moved
+backward" was a misreading: while spinning the robot barely moved, and a second look at the same
+recording could not tell forward from backward. `drive.cpp` now sends the left wheel's command to
+channel B and the right wheel's to channel A, and the flags stay as they are, which is Will's bench
+values following their motors. The wheel sensors are unchanged. Not yet re-tested.
 
 ## How it connects to the rest of the project
 - **Uses M6b:** the firmware, the Wi-Fi console and the update-over-Wi-Fi routine.

@@ -9,13 +9,16 @@
 #include <Arduino.h>
 
 // ---- motor driver (TB6612FNG) ----
-constexpr int PIN_PWMA = 6;   // left motor speed
+// Channel A drives the RIGHT wheel and channel B the LEFT wheel, seen from behind
+// with the LiDAR's front ahead. The hardware notes had them the other way round;
+// see the note above INVERT_MOTOR_L.
+constexpr int PIN_PWMA = 6;   // channel A speed (right wheel)
 constexpr int PIN_AIN2 = 7;
 constexpr int PIN_AIN1 = 15;
 constexpr int PIN_STBY = 16;  // HIGH enables the driver; 10k pulldown keeps it off at boot
 constexpr int PIN_BIN1 = 17;
 constexpr int PIN_BIN2 = 18;
-constexpr int PIN_PWMB = 8;   // right motor speed
+constexpr int PIN_PWMB = 8;   // channel B speed (left wheel)
 
 // ---- wheel encoders ----
 constexpr int PIN_ENC_L_A = 41;
@@ -37,12 +40,19 @@ constexpr int PIN_BATTERY_ADC = 1;
 
 // Directions found in the motor test: forward gives positive counts on both wheels.
 // "Forward" must mean the same thing to the motors, the encoders and the LiDAR.
-// The LiDAR's front was confirmed with the viewer, and the encoders agree with
-// it. A recording on November 28th, 2026 showed that with L = false, R = true
-// both wheels ran the other way: told to go forward the robot went backward,
-// and told to turn one way it turned the other, so it spun instead of steering.
-// To re-check: `start` with the wheels off the ground and nothing near; both
-// wheels must turn so as to carry the robot towards its LiDAR front.
+// The LiDAR's front was confirmed with the viewer.
+//
+// History, November 28th, 2026. Will's bench values drove both wheels forward,
+// but the two motors were on each other's channels: forward was right and every
+// turn came out mirrored, so the robot spun instead of steering. Reversing both
+// motors (the first attempted fix) made turns right and forward wrong: it drove
+// straight, but backward. The real fix is which channel is which wheel, set in
+// drive.cpp (left = channel B, right = channel A). The flags below belong to
+// the wheel, not the channel.
+//
+// To re-check, with the wheels off the ground and nothing near: `start`. Both
+// wheels must turn so as to carry the robot towards its LiDAR front. Then hold
+// a box at the front-left: the LEFT wheel must run faster than the right.
 constexpr bool INVERT_MOTOR_L = true;
 constexpr bool INVERT_MOTOR_R = false;
 constexpr bool INVERT_ENC_L = true;
