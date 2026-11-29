@@ -1,5 +1,6 @@
 #include "pose.h"
 
+#include "config.h"
 #include "drive.h"
 #include "sensors.h"
 
@@ -9,14 +10,6 @@ namespace {
 float pos_x = 0, pos_y = 0;
 float heading_deg = 0;
 uint32_t last_us = 0;
-
-// Which way the gyro counts a clockwise turn depends on how the IMU is mounted,
-// which the firmware cannot know in advance. The wheels can tell it: in a
-// clockwise turn the left wheel runs further than the right. `agreement` adds
-// up (gyro turn x wheel turn); it grows positive if the two agree and negative
-// if the gyro counts the other way, in which case `gyro_sign` flips to -1.
-float agreement = 0;
-float gyro_sign = 1;
 
 float wrap(float degrees) {
   while (degrees > 180.0f) degrees -= 360.0f;
@@ -29,7 +22,6 @@ void reset() {
   pos_x = pos_y = 0;
   heading_deg = 0;
   drive::takeForwardMetres();  // discard movement from before the reset
-  drive::takeTurnCounts();
   last_us = micros();
 }
 
@@ -41,18 +33,10 @@ void update() {
 
   // Turning: from the gyro. Readings under half a degree a second are treated
   // as standing still, so its leftover offset does not slowly spin the estimate.
-  const float raw_rate = imu::yawRateDegPerSec();
-  const long wheel_turn = drive::takeTurnCounts();
-  // Only clear turns count as evidence: both the gyro and the wheels well above noise.
-  if (fabsf(raw_rate) > 15.0f && labs(wheel_turn) > 3) {
-    agreement = constrain(agreement + raw_rate * dt * (wheel_turn > 0 ? 1.0f : -1.0f), -500.0f, 500.0f);
-    const float wanted = agreement < -20.0f ? -1.0f : agreement > 20.0f ? 1.0f : gyro_sign;
-    if (wanted != gyro_sign) {
-      gyro_sign = wanted;
-      heading_deg = -heading_deg;  // what was added so far had the wrong sign
-    }
-  }
-  const float rate = raw_rate * gyro_sign;
+  // The gyro's direction is a fixed setting. An earlier version worked it out by
+  // comparing the gyro with the wheels, but wheels spinning in the air while the
+  // robot was held taught it the wrong answer, which mirrored every turn.
+  const float rate = imu::yawRateDegPerSec() * (INVERT_GYRO_YAW ? -1.0f : 1.0f);
   if (fabsf(rate) > 0.5f) heading_deg = wrap(heading_deg + rate * dt);
 
   // Moving: from the encoders, along the direction the robot is facing.
@@ -66,8 +50,6 @@ float x() { return pos_x; }
 float y() { return pos_y; }
 float headingDeg() { return heading_deg; }
 float distanceFromStart() { return sqrtf(pos_x * pos_x + pos_y * pos_y); }
-
-bool gyroReversed() { return gyro_sign < 0; }
 
 float bearingToStartDeg() {
   // The start is at (0, 0). Its direction in the room frame, then relative to

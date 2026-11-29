@@ -45,8 +45,8 @@ being boxed in makes it turn on the spot, then back out; with no LiDAR data it c
 short legs.
 
 **Where it thinks it is** comes from `pose.cpp`: distance from the wheel encoders and turning from
-the gyro, relative to where the chase started. It works out by itself which way the gyro counts a
-turn, by comparing it with the wheels.
+the gyro, relative to where the chase started. Which way the gyro and each wheel sensor count is
+set in `config.h` (`INVERT_GYRO_YAW`, `INVERT_ENC_L`, `INVERT_ENC_R`).
 
 `robot.py view` shows all of this live: the scan, the direction it is steering for (green line), the
 direction it was approached from (red line), and in Room view its trail and the start.

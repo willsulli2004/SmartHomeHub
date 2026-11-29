@@ -21,10 +21,12 @@ constexpr int PIN_BIN2 = 18;
 constexpr int PIN_PWMB = 8;   // channel B speed (left wheel)
 
 // ---- wheel encoders ----
-constexpr int PIN_ENC_L_A = 41;
-constexpr int PIN_ENC_L_B = 42;
-constexpr int PIN_ENC_R_A = 4;
-constexpr int PIN_ENC_R_B = 5;
+// Left and right as seen from behind with the LiDAR's front ahead. The hardware
+// notes had the two sensors the other way round, like the motors.
+constexpr int PIN_ENC_L_A = 4;
+constexpr int PIN_ENC_L_B = 5;
+constexpr int PIN_ENC_R_A = 41;
+constexpr int PIN_ENC_R_B = 42;
 
 // ---- IMU (LSM6DSOX on I2C, address 0x6A) ----
 constexpr int PIN_IMU_SDA = 40;
@@ -55,8 +57,18 @@ constexpr int PIN_BATTERY_ADC = 1;
 // a box at the front-left: the LEFT wheel must run faster than the right.
 constexpr bool INVERT_MOTOR_L = true;
 constexpr bool INVERT_MOTOR_R = false;
-constexpr bool INVERT_ENC_L = true;
-constexpr bool INVERT_ENC_R = true;
+// The wheel sensors, from a second recording the same day: driving forward
+// (the wall ahead getting nearer in the LiDAR) counted as backward with both
+// flags true, so the robot's idea of where it was came out behind it instead
+// of ahead. To re-check: `scan on`, Room view, push the robot forward by hand;
+// the triangle must move the way it points.
+constexpr bool INVERT_ENC_L = false;
+constexpr bool INVERT_ENC_R = false;
+
+// The gyro counts a clockwise turn (seen from above) as positive. Checked
+// against the LiDAR picture in the first recording: 43 of 44 turns agreed.
+// Set true if Room view ever turns the opposite way to the robot.
+constexpr bool INVERT_GYRO_YAW = false;
 
 // ---- motors ----
 constexpr float MOTOR_VOLTS = 6.0f;      // the motors' rating; duty is scaled so 1.0 = 6 V average

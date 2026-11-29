@@ -340,8 +340,8 @@ void printStatus() {
       lifted ? " LIFTED" : "", drive::odometryMetres(), drive::speedMetresPerSecond(),
       lidar::rotationsPerSecond(), seen ? distance_mm : 0.0f, seen ? bearing_deg : 0.0f,
       state == State::Fleeing ? chase::activity() : "-", chase::stalls());
-  console.printf("        position %.2f m right, %.2f m ahead, facing %.0f deg, %.2f m from start%s\n", pose::x(), pose::y(),
-                 pose::headingDeg(), pose::distanceFromStart(), pose::gyroReversed() ? " (gyro reversed)" : "");
+  console.printf("        position %.2f m right, %.2f m ahead, facing %.0f deg, %.2f m from start\n", pose::x(), pose::y(),
+                 pose::headingDeg(), pose::distanceFromStart());
 }
 
 void printHelp() {

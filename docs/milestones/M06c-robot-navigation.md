@@ -57,9 +57,9 @@ This doc covers stages A and B. It will grow with C.
   from where someone approached, and without a needless turn. It holds the heading with the gyro
   between scans, sets its speed by the room ahead, rests once it is 3 metres from the start (or as
   far as a small room allows), and runs again when it sees something move towards it.
-- `pose.cpp`, `pose.h` — changed. Works out by itself which way the gyro counts a turn, by
-  comparing it with the wheels during real turns, so the IMU's mounting does not matter.
-- `drive.cpp`, `drive.h` — changed. Reports the difference between the two wheels, for that check.
+- `pose.cpp`, `pose.h` — changed. The gyro's direction is a setting (`INVERT_GYRO_YAW`). A first
+  version worked it out from the wheels; that was removed, see the third run below.
+- `drive.cpp` — changed. The left wheel is on the driver's channel B and the right on channel A.
 - `config.h` — changed. `MAX_SPEED` raised from 0.5 to 0.8 (Will's decision), `MIN_RUN_SPEED`, the
   robot's half-width, and the `NAV_...` settings. `CRUISE_SPEED` and the two `OBSTACLE_...`
   distances are gone. `LIDAR_FRONT_OFFSET_DEG` is 0, corrected by Will with the viewer.
@@ -89,7 +89,26 @@ driver channels. Will's bench values had the directions right all along. The rec
 backward" was a misreading: while spinning the robot barely moved, and a second look at the same
 recording could not tell forward from backward. `drive.cpp` now sends the left wheel's command to
 channel B and the right wheel's to channel A, and the flags stay as they are, which is Will's bench
-values following their motors. The wheel sensors are unchanged. Not yet re-tested.
+values following their motors.
+
+**Third run: forward and steering right, but it wandered and ended near where it began.** The
+recording showed the motors now do what they are told, and two faults in what the robot believed:
+
+- *Turns were mirrored.* In all 47 clear turns the robot's own heading turned the opposite way to
+  the LiDAR picture, and the status line read `(gyro reversed)`. The firmware had been working
+  out the gyro's direction by comparing it with the wheels. Wheels running while the robot was
+  held off the ground (the test Claude had asked for) gave it 20 degrees of false evidence, which
+  was all it needed. The first recording, before that, had the gyro right in 43 of 44 turns. The
+  automatic check is removed and the direction is the setting `INVERT_GYRO_YAW`.
+- *Forward counted as backward.* While the wall ahead came 33 cm nearer, the position went
+  31 cm backward. So "away from the start" pointed at the start. Both `INVERT_ENC` flags are
+  now false.
+
+With turns mirrored and position reversed, every decision was made in a mirror image of the room,
+which is the backtracking Will saw. The two wheel sensors are also believed to be on each other's
+pins, like the motors (the first recording's wheel evidence agreed with the gyro, which only
+fits if they are), so their pins are swapped in `config.h`. That only affects which wheel a stall
+is blamed on. Not yet re-tested.
 
 ## How it connects to the rest of the project
 - **Uses M6b:** the firmware, the Wi-Fi console and the update-over-Wi-Fi routine.
@@ -139,9 +158,9 @@ makes the green line swing away from it. `stop` stops the wheels.**
 
 **B2. Turn sense.** Still off the ground is not enough for this one: put it on the floor, press
 **LiDAR on**, switch to **Room** view and turn the robot a full turn by hand with the wheels
-rolling. **Pass: the walls stay put and the triangle turns the same way you turned it.** If the
-status output's second line says `(gyro reversed)`, that is the firmware having corrected itself,
-not a fault.
+rolling. **Pass: the walls stay put and the triangle turns the same way you turned it.** Then push
+it forward half a metre. **Pass: the triangle moves the way it points.** If the first fails, flip
+`INVERT_GYRO_YAW`; if the second, flip both `INVERT_ENC` flags.
 
 **B3. First floor run.** In the largest clear space you have, `start`, ready to pick it up.
 **Pass: it drives away from where it started in a fairly straight line instead of circling, avoids
@@ -186,8 +205,8 @@ Checks Claude ran:
 ## Known limitations / follow-ups
 - **Stage B's numbers are untuned.** The steering gain, the weights and the half-width are first
   guesses that worked in simulation.
-- **The turn direction is now worked out automatically** from the first real turns. Until it has
-  seen one, it assumes the gyro counts the same way as the wheels.
+- **Lifting the robot mid-chase spoils its position.** Wheels turning in the air count as
+  distance, and being carried does not. It carries on from the wrong place if put down.
 - **Position drifts.** It is dead reckoning: wheel slip and gyro drift add up. It is meant for the
   minutes of a chase.
 - **Distance needs the `cal` step** before step 8 means anything.
