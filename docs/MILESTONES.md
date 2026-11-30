@@ -13,8 +13,11 @@ Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 | M2 | ESPHome satellite base | Nov 23 | merged |
 | M3 | Satellite controls and feedback | Nov 24 | merged |
 | M4 | Core voice | Nov 25 | merged |
-| M5 | Alarms | Nov 27 | in review |
-| M6 | Robot link and local server | Nov 29 | planned |
+| M5 | Alarms | Nov 27 | merged |
+| M6 | Robot link and local server | Nov 29 | in review |
+| M6b | Robot firmware | Nov 29 | in review |
+| M6c | Robot navigation | Nov 30 | in progress |
+| M6d | Offline demo mode | Nov 30 | planned |
 | M7 | Demo hardening and report | Dec 1 | planned |
 
 Target dates are a plan, not promises. Thanksgiving is November 26th. If Phase A slips, cut from M3's
@@ -147,16 +150,75 @@ agent. Its design is discussed separately; this milestone covers only how the hu
 - **Done when:** a full alarm → chase → caught → stop cycle works with the mock robot, the dashboard
   updates, and the guide is ready for the robot agent.
 
-**Draft MQTT contract** (finalized in `docs/robot-integration.md`; payloads are JSON, timestamps ISO 8601 UTC):
+**MQTT contract.** `docs/robot-integration.md` is now the reference and has every field. In short
+(payloads are JSON, timestamps ISO 8601 UTC):
 
 | Topic | Direction | QoS / retain | Payload |
 |---|---|---|---|
+| `hub/alarm/schedule` | hub → robot | 1 / retained | `{"alarms", "next_epoch", "next", "ts"}` (added in M6, so a sleeping robot knows when to wake) |
 | `hub/alarm/start` | hub → robot | 1 / no | `{"alarm_id", "ts"}` |
 | `hub/alarm/stop` | hub → robot | 1 / no | `{"alarm_id", "reason": "caught\|user\|timeout", "ts"}` |
 | `alarmbot/status` | robot → all | 1 / retained | `{"state": "online"}`; Last Will (sent automatically on disconnect): `{"state": "offline"}` |
 | `alarmbot/state` | robot → all | 1 / retained | `{"state": "idle\|fleeing\|caught\|error", "ts"}` |
-| `alarmbot/telemetry` | robot → all | 0 / no | `{"alarm_id", "ts_ms", "imu", "dist_cm", "odom_m", "battery_v"}` |
+| `alarmbot/telemetry` | robot → all | 0 / no | `{"alarm_id", "ts_ms", "state", "battery_v", "odom_m", "speed_mps", "pitch_deg", "lifted", "nearest_cm", "bearing_deg"}` |
 | `alarmbot/caught` | robot → hub | 1 / no | `{"alarm_id", "ts", "chase_ms", "distance_m"}` |
+
+### M6b — Robot firmware
+**Goal:** the real robot connects and runs the alarm → chase → caught → stop cycle. Added on
+November 27th, 2026, when Will moved the robot's firmware into this repo.
+- **Firmware** (`firmware/robot/AlarmBot/`): Wi-Fi, MQTT, the state machine from the robot guide,
+  lift detection from the IMU, a simple reactive chase using the LiDAR, odometry, a stall check.
+- **Build tool** (`firmware/robot/robot.py`): compile, upload over USB, update over Wi-Fi, with
+  settings from a gitignored `.env`.
+- **Navigation guide** (`docs/robot-navigation.md`): how it drives now and how to refine it.
+- **Not included:** deep sleep, and fleeing from the person specifically.
+- **Done when:** the bring-up checklist in `docs/robot-integration.md` passes through step 12.
+
+### M6c — Robot navigation
+**Goal:** the robot runs away with purpose instead of wandering. Asked for by Will on November
+28th, 2026 after the first floor runs: it avoided walls but drifted in slow circles.
+- **Stage A, see what it sees:** scans streamed over Wi-Fi, a browser viewer (`robot.py view`) with
+  recording, position tracking from the encoders and gyro, and a LiDAR test.
+- **Stage B, get away from the start:** steer for the best gap using the whole scan, favour gaps
+  that lead away from where it started and from where it has been, hold a heading with the gyro,
+  speed scaled to the room ahead with the cap raised to 80%.
+- **Stage C, avoid people:** find narrow moving clusters (legs), track the best one, and prefer
+  gaps away from it. Tuned on recordings from stage A.
+- **Done when:** from a start beside the bed it ends up across the room without circling, and
+  moves away from a person walking towards it.
+
+### M6d — Offline demo mode
+**Goal:** show the hub off at school with no home network: no Wi-Fi, no Home Assistant and no
+laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on December 1st.
+- **Getting in:** away from home the hub can't join its Wi-Fi, so it opens its existing recovery
+  hotspot ("Sat-Hub Fallback", password from secrets). A phone joins the hotspot and opens the hub's
+  page at `192.168.4.1`. The page offers Demo mode alongside the existing Wi-Fi setup; choosing demo
+  never changes the saved Wi-Fi details.
+- **Demo page:** ESPHome's built-in web server. It is also reachable on the home network, so the demo
+  can be rehearsed at home.
+  - **LED ring:** on/off, colour, brightness and a few effects, all within the 80% current cap.
+  - **Sounds:** one button per saved sound, 3–5 short clips built into the firmware like the alarm
+    sounds: for example a greeting and a sample alarm announcement in the Piper voice (made at home
+    ahead of time), plus a short royalty-free music clip to show off the speaker. They play through
+    the media player, so the speaker cap holds and the volume knob works.
+  - **Wake word:** "Hey Jarvis" runs on the hub alone. A detection shows the listening colour, plays a
+    short reply sound and bumps a detection counter on the page. While offline it must not try to
+    reach Home Assistant or show the error state.
+  - **Mic:** the live mic level is shown on the page.
+  - **Mute button:** still blocks the wake word and shows the muted colour.
+- **Not included:** speech-to-text, text-to-speech and typed speech (they need Home Assistant with
+  Whisper and Piper), the robot, and any change to the home setup.
+- **Check at plan time:**
+  - how ESPHome's captive portal and web server share the hotspot page
+  - how long the hub waits before opening the hotspot
+  - how much flash the clips take (use FLAC if the app partition is tight)
+- **If time runs short:** cut the LED effects and the detection counter first. LED control and the
+  sounds are the core of the demo.
+- **Done when:**
+  - with the home Wi-Fi out of reach, a phone joins the hotspot and the demo page loads
+  - the LED controls, every sound, the wake word response and the mute button all work from the page
+  - back home, the hub rejoins the Wi-Fi by itself, and the voice assistant, alarms and Home Assistant
+    work as before
 
 ### M7 — Demo hardening and report
 **Goal:** a reliable demo and the material for the report.
@@ -217,8 +279,6 @@ agent. Its design is discussed separately; this milestone covers only how the hu
 ---
 
 ## Backlog
-- Demo mode: the satellite opens its own hotspot and serves a simple web page for showing off features
-  from a phone, without the home network (asked for during M2; a candidate for M7 if time allows)
 - Cut from M3 to protect the December 1st deadline:
   - feedback tones for volume changes and mute
   - the encoder's own status light
@@ -251,8 +311,14 @@ agent. Its design is discussed separately; this milestone covers only how the hu
 - **Camera:** out of scope; camera data never leaves the home.
 - **Questions:** may go to the Claude API as text only.
 - **Plugins:** written in Python.
+- **CpE417 "cloud" part:** the self-hosted Mosquitto broker is accepted (Will, November 27th, 2026).
+- **Catches:** Home Assistant trusts the robot's `caught` report at once; the analytics service marks
+  a catch as suspicious afterwards. A stopped service never leaves an alarm ringing.
+- **Robot code:** lives in this repo under `firmware/robot/` (Will, November 27th, 2026), so it has
+  the same git history and update-over-Wi-Fi routine as the hub. The original test sketches were
+  copied from Will's Arduino folder into `firmware/robot/tests/`.
 
 ## Open questions
-- Does the CpE417 rubric accept a self-hosted broker as the "cloud" component?
-- Where does the robot's code live, and how far along is the robot?
+- The robot's gear ratio, IMU axis mapping and LiDAR front offset are still to be measured (they
+  decide its odometry, pitch and bearing).
 - Music library source (decide at M11).
