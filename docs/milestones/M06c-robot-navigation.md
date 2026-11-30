@@ -1,5 +1,5 @@
 # M06c — Robot navigation
-Status: in progress   Branch: `milestone/M06c-robot-navigation`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/11
+Status: in review   Branch: `milestone/M06c-robot-navigation`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/11
 
 ## Goal
 The robot runs away with purpose instead of wandering: it gets away from where it started (beside the
@@ -14,10 +14,13 @@ It is built in three stages, each one upload over Wi-Fi and tested before the ne
 | Stage | What | State |
 |---|---|---|
 | A | See what the robot sees: scan streaming, a browser viewer, position tracking, a LiDAR test | working: Will ran the viewer and corrected the LiDAR's front offset with it |
-| B | Steer for the best gap, away from the start and from where it has been; faster | built, not yet run on the robot |
-| C | Find and avoid the person | not started; needs recordings from stage A |
+| B | Steer for the best gap, away from the start and from where it has been; faster | built and run on the robot; the driving still needs calibrating |
+| C | Find and avoid the person | not built; moved to the backlog |
 
-This doc covers stages A and B. It will grow with C.
+**Closed on November 30th, 2026 by Will's decision,** one day before the deadline: the robot
+connects to the hub and the alarm cycle works, and what is left is calibrating the driving. The
+milestone's "done when" (across the room without circling, and away from a person) is not met.
+Stage B's calibration and all of stage C are in the backlog in `docs/MILESTONES.md`.
 
 ## What was built (stage A)
 **Firmware** (`firmware/robot/AlarmBot/`):
@@ -198,11 +201,16 @@ Checks Claude ran:
 - Not run: stage B on the robot. Its speeds, steering gain and weights are first guesses.
 
 ## Deviations from the plan
+- **Stage C was not built,** and stage B was closed before its tests B1 to B9 were passed. See the
+  note under Goal.
 - **Position tracking was built in stage A** instead of B, because the viewer's Room view and the
   LiDAR test need it. It only measures; it does not change how the robot drives.
 - **A demo mode was added** so the page can be checked without the robot.
 
 ## Known limitations / follow-ups
+- **The last fix is unconfirmed.** The change to the gyro and wheel-sensor settings (third run,
+  above) compiled, but no run on the robot has been reported since. Test B2 checks it by hand in
+  a minute, and is the first thing to do when calibration resumes.
 - **Stage B's numbers are untuned.** The steering gain, the weights and the half-width are first
   guesses that worked in simulation.
 - **Lifting the robot mid-chase spoils its position.** Wheels turning in the air count as
