@@ -1,5 +1,5 @@
 # M06d — Offline demo mode
-Status: in review   Branch: `milestone/M06d-demo-mode`   PR: (added when the PR is opened)
+Status: in review   Branch: `milestone/M06d-demo-mode`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/13
 
 ## Goal
 Show the hub off at school with no home network: no Wi-Fi, no Home Assistant and no laptop. A phone
