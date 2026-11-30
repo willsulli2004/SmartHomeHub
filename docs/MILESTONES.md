@@ -14,11 +14,10 @@ Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 | M3 | Satellite controls and feedback | Nov 24 | merged |
 | M4 | Core voice | Nov 25 | merged |
 | M5 | Alarms | Nov 27 | merged |
-| M6 | Robot link and local server | Nov 29 | in review |
-| M6b | Robot firmware | Nov 29 | in review |
-| M6c | Robot navigation | Nov 30 | in review |
-| M6c | Robot navigation | Nov 30 | in progress |
-| M6d | Offline demo mode | Nov 30 | planned |
+| M6 | Robot link and local server | Nov 29 | merged |
+| M6b | Robot firmware | Nov 29 | merged |
+| M6c | Robot navigation | Nov 30 | merged |
+| M6d | Offline demo mode | Nov 30 | in review |
 | M7 | Demo hardening and report | Dec 1 | planned |
 
 Target dates are a plan, not promises. Thanksgiving is November 26th. If Phase A slips, cut from M3's
@@ -217,6 +216,9 @@ laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on De
   - how much flash the clips take (use FLAC if the app partition is tight)
 - **If time runs short:** cut the LED effects and the detection counter first. LED control and the
   sounds are the core of the demo.
+- **As built:** the greeting and the announcement are note patterns, not the Piper voice; Will
+  can swap in recordings (`firmware/satellite/sounds/README.md`). The hub no longer restarts
+  itself after 15 minutes offline, and opens the hotspot after 30 seconds instead of 90.
 - **Done when:**
   - with the home Wi-Fi out of reach, a phone joins the hotspot and the demo page loads
   - the LED controls, every sound, the wake word response and the mute button all work from the page
@@ -287,8 +289,8 @@ laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on De
   - calibrate distance (`cal`) and tune the steering numbers in `config.h`
   - stage C: notice and avoid a person while moving
   - move the robot's tunable numbers into the app (navigation guide, step 6)
-- Demo mode: the satellite opens its own hotspot and serves a simple web page for showing off features
-  from a phone, without the home network (asked for during M2; a candidate for M7 if time allows)
+- Demo page, left over from M6d: the greeting and announcement in the Piper voice, and keeping a
+  hand-set ring colour after the hub shows a status
 - Cut from M3 to protect the December 1st deadline:
   - feedback tones for volume changes and mute
   - the encoder's own status light

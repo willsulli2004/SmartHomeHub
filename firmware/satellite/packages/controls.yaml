@@ -81,7 +81,12 @@ script:
       - microphone.unmute: sat_mic
       - if:
           condition:
-            voice_assistant.connected:
+            and:
+              - or:
+                  - voice_assistant.connected:
+                  - switch.is_on: demo_mode
+              - not:
+                  micro_wake_word.is_running:
           then:
             - micro_wake_word.start:
       - script.execute: status_light_idle

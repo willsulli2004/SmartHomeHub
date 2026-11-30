@@ -147,6 +147,15 @@ media_player:
         file: ${timer_sound_file}
       - id: alarm_sound
         file: ${alarm_sound_file}
+      # The demo sounds; the files are chosen in demo.yaml.
+      - id: demo_reply_sound
+        file: ${demo_reply_file}
+      - id: demo_greeting_sound
+        file: ${demo_greeting_file}
+      - id: demo_announcement_sound
+        file: ${demo_announcement_file}
+      - id: demo_music_sound
+        file: ${demo_music_file}
     # Un-mute the amp as soon as a sound is on its way, and mute it again once
     # playback has been idle for a second.
     on_announcement:

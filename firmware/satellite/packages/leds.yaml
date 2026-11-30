@@ -37,9 +37,13 @@ substitutions:
 light:
   - platform: esp32_rmt_led_strip
     id: status_light
-    # Shown in Home Assistant so the ring can be tested by hand. Safe at any
-    # colour because of the cap above. M3 decides whether it stays.
+    # Shown in Home Assistant and on the demo page (demo.yaml) so the ring can
+    # be set by hand. Safe at any colour and effect because of the cap above.
+    # Whatever is set by hand lasts until the hub next shows a status.
     name: Status Ring
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 10
     pin: GPIO41
     num_leds: ${led_count}
     # Bit timings copied from the Adafruit NeoPixel library. The first build's
@@ -81,6 +85,25 @@ light:
             const int lit = (int) roundf(id(sat_media_player).volume * it.size());
             for (int i = 0; i < it.size(); i++)
               it[i] = i < lit ? Color(255, 255, 255) : Color::BLACK;
+      # For the demo page. ESPHome's own effects; the cap above applies to them.
+      - addressable_rainbow:
+          name: Rainbow
+          speed: 12
+          width: 24
+      - addressable_scan:
+          name: Scan
+          move_interval: 40ms
+          scan_width: 3
+      - addressable_twinkle:
+          name: Twinkle
+      - addressable_color_wipe:
+          name: Colour Wipe
+      - pulse:
+          name: Pulse
+          transition_length: 1s
+          update_interval: 1s
+          min_brightness: 10%
+          max_brightness: 100%
 
 interval:
   # Safety net: re-send the current LED frame once a second.

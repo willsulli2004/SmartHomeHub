@@ -1,0 +1,258 @@
+# Demo: a page served by the hub itself, for showing it off with no home
+# network, no Home Assistant and no laptop (M6d).
+#
+# Away from home the hub cannot join its Wi-Fi, so after 30 seconds it opens its
+# recovery hotspot (sat-hub.yaml). Join the hotspot with a phone and open
+#
+#     http://192.168.4.1
+#
+# At home the same page is at http://sat-hub.local (or the hub's IP address), so
+# the demo can be rehearsed there.
+#
+# What the page offers, in the "Demo" group at the top:
+#   Demo Mode              on = "Hey Jarvis" answers with a sound from the hub
+#                          itself and nothing is sent to Home Assistant
+#   Play ... / Stop Sound  the sounds built into the firmware
+#   Status Ring            the LED ring: on/off, colour, brightness, effects
+#   Wake Word Detections   how many times "Hey Jarvis" was heard in demo mode
+#   Mic Peak / Mic Level   the live microphone level (in "Sensors")
+# Everything else the hub shows in Home Assistant is on the page too.
+#
+# Demo Mode switches itself on when the hotspot opens and off again when the hub
+# is back on the home Wi-Fi. Switching it by hand on the page is for rehearsing
+# at home; a hand-set switch stays as set until changed or the hub restarts.
+#
+# Not available without Home Assistant: understanding speech and speaking
+# answers (Whisper and Piper run there), timers, alarms and the robot.
+#
+# The page has no password (Will's decision, November 30th, 2026): the hotspot
+# has one, and at home the page is only reachable from the home network. It
+# cannot update the firmware (ota: false) or change the Wi-Fi details.
+#
+# Nothing here loads from the internet: "local: true" builds the page's script
+# into the firmware.
+
+substitutions:
+  # The demo sounds. To use your own, put the file in sounds/ and change the
+  # line (see sounds/README.md). Paths are relative to sat-hub.yaml.
+  demo_reply_file: sounds/demo_reply.wav
+  demo_greeting_file: sounds/demo_greeting.wav
+  demo_announcement_file: sounds/demo_announcement.wav
+  demo_music_file: sounds/demo_music.wav
+
+web_server:
+  port: 80
+  version: 3
+  local: true
+  ota: false
+  # The live log on the page is extra work for the hub while it plays sound.
+  log: false
+  sorting_groups:
+    - id: demo_group
+      name: Demo
+      sorting_weight: -100
+
+globals:
+  # True while Demo Mode was switched on by the hotspot opening, so only that
+  # case is switched off automatically when the Wi-Fi comes back.
+  - id: demo_auto
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: demo_detections
+    type: int
+    restore_value: false
+    initial_value: "0"
+
+switch:
+  - platform: template
+    id: demo_mode
+    name: Demo Mode
+    icon: mdi:presentation
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 1
+    on_turn_on:
+      # The wake word normally only listens while Home Assistant is connected.
+      - if:
+          condition:
+            and:
+              - binary_sensor.is_off: mute_button
+              - not:
+                  micro_wake_word.is_running:
+          then:
+            - micro_wake_word.start:
+    on_turn_off:
+      - if:
+          condition:
+            not:
+              voice_assistant.connected:
+          then:
+            - micro_wake_word.stop:
+
+interval:
+  # Follow the hotspot: demo mode on when it opens, off when the home Wi-Fi is
+  # back (the hub closes the hotspot by itself once it has joined).
+  - interval: 2s
+    then:
+      - if:
+          condition:
+            lambda: return wifi::global_wifi_component->is_ap_active() && !id(demo_mode).state;
+          then:
+            - globals.set:
+                id: demo_auto
+                value: "true"
+            - switch.turn_on: demo_mode
+      - if:
+          condition:
+            lambda: |-
+              return id(demo_auto) && id(demo_mode).state && !wifi::global_wifi_component->is_ap_active() &&
+                     wifi::global_wifi_component->is_connected();
+          then:
+            - globals.set:
+                id: demo_auto
+                value: "false"
+            - switch.turn_off: demo_mode
+
+sensor:
+  - platform: template
+    id: demo_wake_count
+    name: Wake Word Detections
+    icon: mdi:counter
+    accuracy_decimals: 0
+    update_interval: never
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 20
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - sensor.template.publish:
+            id: demo_wake_count
+            state: 0
+
+script:
+  # "Hey Jarvis" in demo mode (called from voice.yaml): count it, show the
+  # listening colour, answer with a sound, and go back to idle. Nothing is sent
+  # to Home Assistant.
+  - id: demo_wake_reply
+    mode: single
+    then:
+      - lambda: |-
+          id(demo_detections) += 1;
+          id(demo_wake_count).publish_state(id(demo_detections));
+      - script.execute: status_light_listening
+      - script.execute: soften_dac_signals
+      - media_player.speaker.play_on_device_media_file:
+          id: sat_media_player
+          media_file: demo_reply_sound
+          announcement: true
+      # Give the player a moment to start, then wait for the sound to end.
+      - delay: 300ms
+      - wait_until:
+          condition:
+            not:
+              media_player.is_announcing: sat_media_player
+          timeout: 10s
+      # Let the audio output finish shutting down before sending the LED frame.
+      - delay: 500ms
+      - script.execute: status_light_idle
+
+button:
+  # One button per built-in sound. They play through the media player, so the
+  # speaker level cap applies and the knob sets the volume. A ringing timer or
+  # alarm is left alone.
+  - platform: template
+    name: Play Greeting
+    icon: mdi:hand-wave
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 2
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(ringing);
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                id: sat_media_player
+                media_file: demo_greeting_sound
+                announcement: true
+  - platform: template
+    name: Play Announcement
+    icon: mdi:bullhorn
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 3
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(ringing);
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                id: sat_media_player
+                media_file: demo_announcement_sound
+                announcement: true
+  - platform: template
+    name: Play Music
+    icon: mdi:music
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 4
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(ringing);
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                id: sat_media_player
+                media_file: demo_music_sound
+                announcement: true
+  - platform: template
+    name: Play Alarm Sound
+    icon: mdi:alarm
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 5
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(ringing);
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                id: sat_media_player
+                media_file: alarm_sound
+                announcement: true
+  - platform: template
+    name: Play Timer Sound
+    icon: mdi:timer-outline
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 6
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(ringing);
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                id: sat_media_player
+                media_file: timer_sound
+                announcement: true
+  # Stops a demo sound. A ringing timer or alarm is stopped the usual ways.
+  - platform: template
+    name: Stop Sound
+    icon: mdi:stop
+    web_server:
+      sorting_group_id: demo_group
+      sorting_weight: 7
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(ringing);
+          then:
+            - media_player.stop:
+                id: sat_media_player
+                announcement: true

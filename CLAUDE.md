@@ -205,7 +205,7 @@ LED supply first; a diode in the LED power lead or a level shifter on the data w
 ## Code conventions
 - **ESPHome:**
   - Keep `sat-hub.yaml` readable and split into packages under `firmware/satellite/packages/` by
-    function: audio, voice, leds, controls, alarm.
+    function: audio, voice, leds, controls, alarm, demo.
   - Custom C++ goes in `firmware/satellite/components/<name>/` as ESPHome external components. No large
     inline lambdas.
 - **Python:** 3.11+, type hints, small modules, `pytest` tests next to the code. Configuration comes from

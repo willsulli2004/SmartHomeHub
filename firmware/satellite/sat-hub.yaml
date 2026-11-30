@@ -7,6 +7,7 @@
 #   packages/controls.yaml  mute button and volume knob
 #   packages/leds.yaml      status colours and volume display on the LED ring
 #   packages/alarm.yaml     ringing for timers and alarms, and their settings
+#   packages/demo.yaml      the demo page served by the hub itself, for use away from home
 #
 # Sounds built into the firmware live in sounds/. Small C++ helpers that are not
 # components live in includes/.
@@ -24,7 +25,7 @@ substitutions:
   friendly_name: Satellite Hub
   # Shown in Home Assistant on the device page as "Firmware". Bump it for every
   # build that gets flashed, so the running build can be identified.
-  firmware_version: "0.6.0"
+  firmware_version: "0.7.0"
 
 esphome:
   name: ${name}
@@ -60,6 +61,11 @@ logger:
 
 # Encrypted connection to Home Assistant.
 api:
+  # By default the hub restarts after 15 minutes with no Home Assistant
+  # connected. Away from home that would restart it in the middle of a demo, so
+  # it is switched off (M6d). The cost: it no longer restarts itself to recover
+  # from a long outage at home; unplug it and plug it back in instead.
+  reboot_timeout: 0s
   encryption:
     key: !secret api_encryption_key
 
@@ -71,12 +77,20 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  # Recovery hotspot, opened only when the home Wi-Fi cannot be joined.
+  # No restart after 15 minutes without Wi-Fi, for the same reason as the api
+  # setting above. The hub keeps trying the home Wi-Fi the whole time.
+  reboot_timeout: 0s
+  # Recovery hotspot, opened only when the home Wi-Fi cannot be joined. Away
+  # from home it is also how a phone reaches the demo page (packages/demo.yaml).
   ap:
     ssid: "Sat-Hub Fallback"
     password: !secret fallback_ap_password
+    # How long the hub tries the home Wi-Fi before opening the hotspot. The
+    # default is 90 seconds; shorter means less waiting at a demo.
+    ap_timeout: 30s
 
-# Lets a phone on the recovery hotspot enter new Wi-Fi details.
+# Lets a phone on the recovery hotspot enter new Wi-Fi details. Opening the
+# demo page instead never changes the saved details.
 captive_portal:
 
 # The project's own components, in firmware/satellite/components/.
@@ -91,3 +105,4 @@ packages:
   controls: !include packages/controls.yaml
   leds: !include packages/leds.yaml
   alarm: !include packages/alarm.yaml
+  demo: !include packages/demo.yaml

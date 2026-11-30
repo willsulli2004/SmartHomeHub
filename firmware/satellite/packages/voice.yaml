@@ -5,6 +5,9 @@
 # player in audio.yaml. No audio leaves the device until the wake word is heard.
 #
 # A second on-device word, "stop", silences a ringing timer (see alarm.yaml).
+#
+# In demo mode (demo.yaml), or whenever Home Assistant is not connected, the
+# wake word is answered by the hub itself with a sound and nothing is streamed.
 
 substitutions:
   # Digital microphone gain, 1 to 64 (each doubling adds 6 dB).
@@ -50,14 +53,27 @@ micro_wake_word:
         else:
           - if:
               condition:
-                and:
-                  - not:
-                      voice_assistant.is_running:
-                  # Belt and braces: "stop" must never start a conversation.
-                  - lambda: return wake_word != id(stop_word)->get_wake_word();
+                # Belt and braces: "stop" must never start a conversation.
+                lambda: return wake_word != id(stop_word)->get_wake_word();
               then:
-                - voice_assistant.start:
-                    wake_word: !lambda return wake_word;
+                - if:
+                    condition:
+                      or:
+                        - switch.is_on: demo_mode
+                        - not:
+                            voice_assistant.connected:
+                    then:
+                      # Demo mode, or no Home Assistant to talk to: answer
+                      # on the device (demo.yaml).
+                      - script.execute: demo_wake_reply
+                    else:
+                      - if:
+                          condition:
+                            not:
+                              voice_assistant.is_running:
+                          then:
+                            - voice_assistant.start:
+                                wake_word: !lambda return wake_word;
 
 voice_assistant:
   id: va
@@ -68,17 +84,24 @@ voice_assistant:
   media_player: sat_media_player
   micro_wake_word: mww
   noise_suppression_level: 2
-  # Wake word detection only runs while Home Assistant is connected and the
-  # device is not muted.
+  # Wake word detection runs while Home Assistant is connected or demo mode is
+  # on, and the device is not muted.
   on_client_connected:
     - if:
         condition:
-          binary_sensor.is_off: mute_button
+          and:
+            - binary_sensor.is_off: mute_button
+            - not:
+                micro_wake_word.is_running:
         then:
           - micro_wake_word.start:
   on_client_disconnected:
     - voice_assistant.stop:
-    - micro_wake_word.stop:
+    - if:
+        condition:
+          switch.is_off: demo_mode
+        then:
+          - micro_wake_word.stop:
   on_listening:
     - script.execute: status_light_listening
     # Re-apply before every reply, in case setting up the audio output resets it.
