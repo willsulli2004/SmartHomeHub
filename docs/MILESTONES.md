@@ -16,7 +16,7 @@ Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 | M5 | Alarms | Nov 27 | merged |
 | M6 | Robot link and local server | Nov 29 | in review |
 | M6b | Robot firmware | Nov 29 | in review |
-| M6c | Robot navigation | Nov 30 | in progress |
+| M6c | Robot navigation | Nov 30 | in review |
 | M7 | Demo hardening and report | Dec 1 | planned |
 
 Target dates are a plan, not promises. Thanksgiving is November 26th. If Phase A slips, cut from M3's
@@ -185,6 +185,8 @@ November 27th, 2026, when Will moved the robot's firmware into this repo.
   gaps away from it. Tuned on recordings from stage A.
 - **Done when:** from a start beside the bed it ends up across the room without circling, and
   moves away from a person walking towards it.
+- **Closed short of that on November 30th, 2026 (Will's decision):** stage A works, stage B drives
+  but needs calibrating, stage C was not built. The rest is in the backlog.
 
 ### M7 — Demo hardening and report
 **Goal:** a reliable demo and the material for the report.
@@ -245,6 +247,11 @@ November 27th, 2026, when Will moved the robot's firmware into this repo.
 ---
 
 ## Backlog
+- Robot driving, left over from M6c (details in `docs/milestones/M06c-robot-navigation.md`):
+  - confirm the gyro and wheel-sensor directions by hand (test B2), then run tests B3 to B9
+  - calibrate distance (`cal`) and tune the steering numbers in `config.h`
+  - stage C: notice and avoid a person while moving
+  - move the robot's tunable numbers into the app (navigation guide, step 6)
 - Demo mode: the satellite opens its own hotspot and serves a simple web page for showing off features
   from a phone, without the home network (asked for during M2; a candidate for M7 if time allows)
 - Cut from M3 to protect the December 1st deadline:
