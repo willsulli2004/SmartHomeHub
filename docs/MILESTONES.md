@@ -17,6 +17,8 @@ Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 | M6 | Robot link and local server | Nov 29 | in review |
 | M6b | Robot firmware | Nov 29 | in review |
 | M6c | Robot navigation | Nov 30 | in review |
+| M6c | Robot navigation | Nov 30 | in progress |
+| M6d | Offline demo mode | Nov 30 | planned |
 | M7 | Demo hardening and report | Dec 1 | planned |
 
 Target dates are a plan, not promises. Thanksgiving is November 26th. If Phase A slips, cut from M3's
@@ -187,6 +189,39 @@ November 27th, 2026, when Will moved the robot's firmware into this repo.
   moves away from a person walking towards it.
 - **Closed short of that on November 30th, 2026 (Will's decision):** stage A works, stage B drives
   but needs calibrating, stage C was not built. The rest is in the backlog.
+
+### M6d — Offline demo mode
+**Goal:** show the hub off at school with no home network: no Wi-Fi, no Home Assistant and no
+laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on December 1st.
+- **Getting in:** away from home the hub can't join its Wi-Fi, so it opens its existing recovery
+  hotspot ("Sat-Hub Fallback", password from secrets). A phone joins the hotspot and opens the hub's
+  page at `192.168.4.1`. The page offers Demo mode alongside the existing Wi-Fi setup; choosing demo
+  never changes the saved Wi-Fi details.
+- **Demo page:** ESPHome's built-in web server. It is also reachable on the home network, so the demo
+  can be rehearsed at home.
+  - **LED ring:** on/off, colour, brightness and a few effects, all within the 80% current cap.
+  - **Sounds:** one button per saved sound, 3–5 short clips built into the firmware like the alarm
+    sounds: for example a greeting and a sample alarm announcement in the Piper voice (made at home
+    ahead of time), plus a short royalty-free music clip to show off the speaker. They play through
+    the media player, so the speaker cap holds and the volume knob works.
+  - **Wake word:** "Hey Jarvis" runs on the hub alone. A detection shows the listening colour, plays a
+    short reply sound and bumps a detection counter on the page. While offline it must not try to
+    reach Home Assistant or show the error state.
+  - **Mic:** the live mic level is shown on the page.
+  - **Mute button:** still blocks the wake word and shows the muted colour.
+- **Not included:** speech-to-text, text-to-speech and typed speech (they need Home Assistant with
+  Whisper and Piper), the robot, and any change to the home setup.
+- **Check at plan time:**
+  - how ESPHome's captive portal and web server share the hotspot page
+  - how long the hub waits before opening the hotspot
+  - how much flash the clips take (use FLAC if the app partition is tight)
+- **If time runs short:** cut the LED effects and the detection counter first. LED control and the
+  sounds are the core of the demo.
+- **Done when:**
+  - with the home Wi-Fi out of reach, a phone joins the hotspot and the demo page loads
+  - the LED controls, every sound, the wake word response and the mute button all work from the page
+  - back home, the hub rejoins the Wi-Fi by itself, and the voice assistant, alarms and Home Assistant
+    work as before
 
 ### M7 — Demo hardening and report
 **Goal:** a reliable demo and the material for the report.
