@@ -6,7 +6,8 @@ everything the satellite needs: a fixed address, backups, an MQTT broker, and a 
 Sections 2 to 10 are steps to do once, in order. Section 11 is the test checklist. Section 12 is for
 rebuilding after a failure. Section 13 (added in M4) sets up device commands, timers and Claude for
 general questions. Section 14
-(added in M5) installs the alarm package. Section 15 (added in M6) adds the robot link.
+(added in M5) installs the alarm package. Section 15 (added in M6) adds the robot link. Section 16
+(added in M8) makes Jarvis Core the conversation agent.
 
 ## Where things happen
 
@@ -843,3 +844,101 @@ reports caught, the hub goes quiet, and the Robot page fills in.
 Delete `packages/hub_robot.yaml` in the File editor and restart Home Assistant. Stop the analytics
 service (and delete the **Hub Robot** device under MQTT if you want its entities gone). Alarms are
 unaffected: they never depended on any of this.
+
+## 16. Jarvis Core (M8)
+
+Jarvis Core becomes the assistant's conversation agent. It sees every request first, hands device
+commands, timers and alarms to Home Assistant exactly as before, and answers questions with Claude
+itself. What it is and how to run it: `jarvis-core/README.md`.
+
+Before starting: take a full backup (section 5), and have Jarvis Core running on the PC with its
+`.env` filled in (the README's "Set up on the PC" and "Run the service").
+
+### 16.1 Let Home Assistant reach the PC
+
+While Jarvis Core runs on the PC, Home Assistant has to connect to the PC on port 8770, and Windows
+blocks that by default.
+
+1. **The firewall.** The first time the service starts, Windows may ask whether to allow Python on
+   the network: allow it for **Private** networks. If it did not ask, run this once in a PowerShell
+   window opened with **Run as administrator**:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Jarvis Core" -Direction Inbound -Protocol TCP -LocalPort 8770 -Action Allow -Profile Private
+   ```
+
+2. **The PC's address.** In PowerShell, `ipconfig` and note the **IPv4 Address** of the adapter you
+   use. This address can change when the PC restarts; if Jarvis stops answering questions one day,
+   check it first. The container (`docs/setup/jarvis-core.md`) removes both of these steps.
+
+3. **Check from another device.** On a phone on the home Wi-Fi, open `http://` + that address +
+   `:8770/v1/health` in a browser. **Pass: a short line containing `unauthorised`.** That means the
+   service was reached and correctly refused a request without the token. A page that never loads
+   means the firewall or the address is wrong.
+
+### 16.2 Install the integration
+
+**Where:** File editor (section 14.1).
+
+1. In the file browser's top folder, create the folder `custom_components` if it is not there, then
+   `jarvis_core` inside it, then `translations` inside that.
+2. Create each file below and paste in the contents of the file with the same name from the repo
+   folder `homeassistant/custom_components/jarvis_core/`:
+
+   | File to create | In |
+   |---|---|
+   | `__init__.py` | `custom_components/jarvis_core/` |
+   | `client.py` | `custom_components/jarvis_core/` |
+   | `config_flow.py` | `custom_components/jarvis_core/` |
+   | `const.py` | `custom_components/jarvis_core/` |
+   | `conversation.py` | `custom_components/jarvis_core/` |
+   | `manifest.json` | `custom_components/jarvis_core/` |
+   | `strings.json` | `custom_components/jarvis_core/` |
+   | `en.json` | `custom_components/jarvis_core/translations/` |
+
+   Seven files and one in `translations`. `__init__.py` has two underscores on each side.
+3. Restart Home Assistant: **Settings → System →** the power icon → **Restart Home Assistant**.
+4. **Settings → Devices & services → Add integration**, search for **Jarvis Core**.
+   - **Address:** `http://` + the PC's address + `:8770`
+   - **Token:** the `JARVIS_TOKEN` value from `jarvis-core\.env`
+5. **Pass: it is added with one device, Jarvis Core.** "Could not reach" means section 16.1;
+   "refused the token" means the token was mistyped.
+
+If Jarvis Core is not in the search, the folder is in the wrong place or a file is missing:
+**Settings → System → Logs** names the problem.
+
+### 16.3 Point the assistant at Jarvis Core
+
+**Where:** HA web UI → **Settings → Voice assistants →** click **Jewel**.
+
+1. **Conversation agent:** choose **Jarvis Core**.
+2. Turn **off** the switch **Prefer handling commands locally**. Jarvis Core hands commands to Home
+   Assistant itself; with the switch on, Home Assistant would take them first and Jarvis Core's own
+   triggers could never win over a built-in command.
+3. Click **Update**.
+
+The Anthropic integration from section 13 is no longer used, but leave it installed: it is the way
+back.
+
+### 16.4 Check it
+
+Typed in the Assist dialog with **Jewel** selected, with the Jarvis Core window visible on the PC:
+
+| Type | Expect | The Jarvis Core window shows |
+|---|---|---|
+| `turn on the desk lights` | the lights answer as before | `passed to Home Assistant` |
+| `why is the sky blue` | a one or two sentence answer | `passed to Home Assistant`, then `answered by claude` |
+| `test follow up` | "Pick a number between one and ten." | `answered by follow_up_test` |
+| `seven` (in the same dialog) | "You picked seven." | `answered by follow_up_test` |
+
+### 16.5 Changing how it answers
+
+Answer length and tone are in the prompt file, and the model and its speed are in `.env`; both are
+described under Settings in `jarvis-core/README.md`. The **Instructions** and **Maximum tokens** in
+the Anthropic integration (section 13.5) no longer have any effect.
+
+### 16.6 Going back
+
+Open **Jewel**, set **Conversation agent** back to **Claude conversation**, turn **Prefer handling
+commands locally** back on, and click **Update**. Nothing else needs undoing. To remove Jarvis Core
+completely, delete the integration and the `custom_components/jarvis_core` folder, and restart.
