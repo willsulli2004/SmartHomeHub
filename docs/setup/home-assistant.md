@@ -859,13 +859,24 @@ Before starting: take a full backup (section 5), and have Jarvis Core running on
 While Jarvis Core runs on the PC, Home Assistant has to connect to the PC on port 8770, and Windows
 blocks that by default.
 
+0. **The service must be running.** Nothing answers on port 8770 unless the Jarvis Core window is
+   open and shows "listening on port 8770" (`jarvis-core/README.md`, "Run the service"). Check on the
+   PC itself first: `http://127.0.0.1:8770/v1/health` in a browser must show a line containing
+   `unauthorised`. If that page does not load, the service is not running; the firewall is not
+   involved yet.
+
 1. **The firewall.** The first time the service starts, Windows may ask whether to allow Python on
-   the network: allow it for **Private** networks. If it did not ask, run this once in a PowerShell
-   window opened with **Run as administrator**:
+   the network: allow it. If it did not ask, run this once in a PowerShell window opened with **Run
+   as administrator**:
 
    ```powershell
    New-NetFirewallRule -DisplayName "Jarvis Core" -Direction Inbound -Protocol TCP -LocalPort 8770 -Action Allow -Profile Private
    ```
+
+   That rule only applies while Windows treats the home network as **Private**. Check with
+   `Get-NetConnectionProfile`: if the Wi-Fi line says `Public`, either switch it (**Settings →
+   Network & internet → Wi-Fi →** your network → **Private network**), which is the right setting for
+   a home network, or the rule will not apply.
 
 2. **The PC's address.** In PowerShell, `ipconfig` and note the **IPv4 Address** of the adapter you
    use. This address can change when the PC restarts; if Jarvis stops answering questions one day,
