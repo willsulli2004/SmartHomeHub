@@ -10,7 +10,8 @@ are in sections 14 and 15 of [docs/setup/home-assistant.md](../docs/setup/home-a
 | `packages/hub_robot.yaml` | `/config/packages/hub_robot.yaml` | Robot online and state entities, and the retained alarm schedule the robot reads (M6) |
 | `custom_sentences/en/hub_alarms.yaml` | `/config/custom_sentences/en/hub_alarms.yaml` | The spoken alarm phrases (M5) |
 | `dashboards/hub_alarms.yaml` | pasted into a dashboard's raw configuration editor | The Alarms dashboard for the app: set alarms and tune how timers and alarms ring (M5), plus a Robot page (M6) |
-| `tests/` | not copied | `pytest` checks for the two files above |
+| `custom_components/jarvis_core/` | `/config/custom_components/jarvis_core/` | The integration that makes Jarvis Core the conversation agent (M8, section 16 of the guide). Its service is `jarvis-core/` |
+| `tests/` | not copied | `pytest` checks for the packages and sentences above |
 
 A file changed here must be copied again, and Home Assistant restarted, before the change is live.
 

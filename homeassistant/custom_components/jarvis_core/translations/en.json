@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Jarvis Core",
+        "description": "Jarvis Core must be running. Enter its address and the token from its .env file.",
+        "data": {
+          "url": "Address",
+          "token": "Token"
+        },
+        "data_description": {
+          "url": "For example http://192.0.2.10:8770, using the address of the machine Jarvis Core runs on and its JARVIS_PORT.",
+          "token": "The value of JARVIS_TOKEN."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "The address must start with http:// or https://",
+      "invalid_auth": "Jarvis Core refused the token.",
+      "cannot_connect": "Could not reach Jarvis Core at that address. Check that it is running and that the address and port are right."
+    },
+    "abort": {
+      "already_configured": "That Jarvis Core is already set up."
+    }
+  }
+}
