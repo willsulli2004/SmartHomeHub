@@ -1,5 +1,5 @@
 # M07 — Report and wrap-up
-Status: in review   Branch: `milestone/M07-report-and-wrap-up`   PR: (added when the PR is opened)
+Status: in review   Branch: `milestone/M07-report-and-wrap-up`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/14
 
 ## Goal
 The material for the CpE417 final report, due December 10th, 2026, and the milestone list brought up
