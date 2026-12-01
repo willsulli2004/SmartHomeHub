@@ -1,6 +1,6 @@
 # Smart Home Hub — Milestones
 
-Status values: `planned` · `in progress` · `in review` · `merged`.
+Status values: `planned` · `in progress` · `in review` · `merged` · `dropped`.
 Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 
 ## Overview
@@ -14,12 +14,11 @@ Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 | M3 | Satellite controls and feedback | Nov 24 | merged |
 | M4 | Core voice | Nov 25 | merged |
 | M5 | Alarms | Nov 27 | merged |
-| M6 | Robot link and local server | Nov 29 | in review |
-| M6b | Robot firmware | Nov 29 | in review |
-| M6c | Robot navigation | Nov 30 | in review |
-| M6c | Robot navigation | Nov 30 | in progress |
-| M6d | Offline demo mode | Nov 30 | planned |
-| M7 | Demo hardening and report | Dec 1 | planned |
+| M6 | Robot link and local server | Nov 29 | merged |
+| M6b | Robot firmware | Nov 29 | merged |
+| M6c | Robot navigation | Nov 30 | merged |
+| M6d | Offline demo mode | Nov 30 | dropped |
+| M7 | Report and wrap-up | Dec 10 | in review |
 
 Target dates are a plan, not promises. Thanksgiving is November 26th. If Phase A slips, cut from M3's
 extras and M6's analytics before cutting alarms or the robot link.
@@ -191,6 +190,11 @@ November 27th, 2026, when Will moved the robot's firmware into this repo.
   but needs calibrating, stage C was not built. The rest is in the backlog.
 
 ### M6d — Offline demo mode
+**Dropped on November 30th, 2026 (Will's decision).** It was built as firmware 0.7.0 and compiled,
+but the demo was over before it was needed, so its pull request (#13) was closed without merging.
+The work is kept on the branch `milestone/M06d-demo-mode`; it was never confirmed on the hub. The
+plan below is kept as written.
+
 **Goal:** show the hub off at school with no home network: no Wi-Fi, no Home Assistant and no
 laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on December 1st.
 - **Getting in:** away from home the hub can't join its Wi-Fi, so it opens its existing recovery
@@ -223,16 +227,14 @@ laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on De
   - back home, the hub rejoins the Wi-Fi by itself, and the voice assistant, alarms and Home Assistant
     work as before
 
-### M7 — Demo hardening and report
-**Goal:** a reliable demo and the material for the report.
-- **End-to-end runs:** with the real robot, plus failure cases:
-  - robot offline
-  - broker restart
-  - Wi-Fi drop mid-alarm
-  - a false "caught" from a bump
-- **Demo materials:** a demo script with a fallback plan (mock robot), and final backups and tags.
-- **Report material:** architecture diagram, data flow, milestone summaries, test results.
-- **Done when:** three clean full demo runs in a row.
+### M7 — Report and wrap-up
+**Goal:** the material for the CpE417 report, due December 10th, 2026. This was "Demo hardening
+and report"; on November 30th Will removed the demo parts (the demo script, the failure-case runs
+and "three clean demo runs"), because the live demo was done and the rest is shown in use at home.
+- **Report material** in `docs/report/`: architecture diagram, data flow, milestone summaries,
+  test results, including what was left unfinished.
+- **Housekeeping:** milestone statuses brought up to date.
+- **Done when:** Will has what he needs to write the report.
 
 ---
 
@@ -282,13 +284,16 @@ laptop. Asked for by Will on November 30th, 2026 for a demo to his teacher on De
 ---
 
 ## Backlog
+- Failure cases never run as a set (cut from M7): broker restart and a Wi-Fi drop mid-alarm on the
+  real system; robot offline and a false catch on the real robot instead of the mock
 - Robot driving, left over from M6c (details in `docs/milestones/M06c-robot-navigation.md`):
   - confirm the gyro and wheel-sensor directions by hand (test B2), then run tests B3 to B9
   - calibrate distance (`cal`) and tune the steering numbers in `config.h`
   - stage C: notice and avoid a person while moving
   - move the robot's tunable numbers into the app (navigation guide, step 6)
 - Demo mode: the satellite opens its own hotspot and serves a simple web page for showing off features
-  from a phone, without the home network (asked for during M2; a candidate for M7 if time allows)
+  from a phone, without the home network (asked for during M2). Built as M6d and dropped unmerged;
+  the branch `milestone/M06d-demo-mode` has it
 - Cut from M3 to protect the December 1st deadline:
   - feedback tones for volume changes and mute
   - the encoder's own status light

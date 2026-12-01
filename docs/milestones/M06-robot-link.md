@@ -1,5 +1,5 @@
 # M06 — Robot link and local server
-Status: in review   Branch: `milestone/M06-robot-link`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/9
+Status: merged   Branch: `milestone/M06-robot-link`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/9
 
 ## Goal
 A full alarm → chase → caught → stop cycle works against a mock robot, the app shows the robot and its
@@ -10,7 +10,10 @@ Will's first run of the analytics service on November 27th, 2026 connected to th
 proves the address and the `alarm-analytics` login, and then crashed. The MQTT library calls back on
 its own thread, and the history database only accepts the thread that opened it. The service now
 queues what arrives and handles it on the main thread (`runner.py`), with a test that reproduces
-the crash. The mock robot got a lock for the same two-thread situation. Not yet re-run by Will.
+the crash. The mock robot got a lock for the same two-thread situation.
+
+November 30th, 2026: Will confirms the remaining checks passed: the service runs in its container,
+the Robot page's rows update, and a real catch shows as `real`.
 
 ## What was built
 **The contract and guide:**
