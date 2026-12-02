@@ -17,6 +17,7 @@ alarms, and will later run custom plugins (games, sports updates, proactive anno
   - No public cloud services, with one approved exception: the text of a question (never audio) may go
     to the Claude API for answering. Since M8 Jarvis Core makes that call itself. Claude is given no
     tools and nothing about the home; giving it either is a change to this rule that Will decides.
+    Plugins (M9b) can read the home, but what they read stays on the mini PC.
 - **Camera:** out of scope for now. Do not add camera code.
 
 ## Architecture
@@ -34,6 +35,9 @@ alarms, and will later run custom plugins (games, sports updates, proactive anno
      request: plugins, then Home Assistant's commands, then an agent (Claude). The integration in
      `homeassistant/custom_components/jarvis_core/` connects it to Home Assistant. It runs in its
      own Proxmox container (`docs/setup/jarvis-core.md`).
+   - Jarvis Core also calls Home Assistant (M9b), as its own administrator user `jarvis`, with a
+     long-lived token kept only in the container's settings file. Each plugin's `plugin.toml`
+     lists what it may touch; the platform refuses the rest.
    - Plugins live in `jarvis-core/plugins/<name>/` and are written against `jarvis_core/sdk.py`
      only. `docs/plugin-guide.md` is the contract: keep it exactly in step with the SDK, because
      it is handed to other agents to build plugins from.
@@ -142,7 +146,8 @@ an explicit test checklist.
    - Verify how ESPHome's volume maps to amplitude before relying on it.
 4. **Secrets live only in gitignored files.**
    - ESPHome: `firmware/satellite/secrets.yaml`.
-   - Python services: `.env` files (for Jarvis Core that includes the Claude API key and its token).
+   - Python services: `.env` files (for Jarvis Core that includes the Claude API key, its own token
+     and the Home Assistant access token; on its container these are in `/etc/jarvis-core.env`).
    - Robot firmware: `firmware/robot/.env`, and the header `robot.py` generates from it
      (`firmware/robot/AlarmBot/secrets.h`).
    - Legacy Arduino tests: `HubSecrets.h` in the Arduino libraries folder.

@@ -11,6 +11,8 @@ are in sections 14 and 15 of [docs/setup/home-assistant.md](../docs/setup/home-a
 | `custom_sentences/en/hub_alarms.yaml` | `/config/custom_sentences/en/hub_alarms.yaml` | The spoken alarm phrases (M5) |
 | `dashboards/hub_alarms.yaml` | pasted into a dashboard's raw configuration editor | The Alarms dashboard for the app: set alarms and tune how timers and alarms ring (M5), plus a Robot page (M6) |
 | `custom_components/jarvis_core/` | `/config/custom_components/jarvis_core/` | The integration that makes Jarvis Core the conversation agent (M8, section 16 of the guide). Its service is `jarvis-core/` |
+| `packages/hub_jarvis.yaml` | `/config/packages/hub_jarvis.yaml` | A test switch and a test-event script for Jarvis Core's test plugins (M9b, section 17) |
+| `media/jarvis_test_tune.wav` | uploaded under **Media → My media** | The clip the sound test plays (M9b). `media/make_test_tune.py` generates it |
 | `tests/` | not copied | `pytest` checks for the packages and sentences above |
 
 A file changed here must be copied again, and Home Assistant restarted, before the change is live.

@@ -113,6 +113,9 @@ container's ID.
    JARVIS_EFFORT=low
    ```
 
+   Three more lines (`HA_URL`, `HA_TOKEN`, `JARVIS_SATELLITE`) let plugins reach the home. They
+   are added in section 17 of the Home Assistant guide.
+
 3. Save with Ctrl+O, Enter, and leave with Ctrl+X.
 
 ## 5. Start it

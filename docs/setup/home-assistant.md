@@ -7,7 +7,8 @@ Sections 2 to 10 are steps to do once, in order. Section 11 is the test checklis
 rebuilding after a failure. Section 13 (added in M4) sets up device commands, timers and Claude for
 general questions. Section 14
 (added in M5) installs the alarm package. Section 15 (added in M6) adds the robot link. Section 16
-(added in M8) makes Jarvis Core the conversation agent.
+(added in M8) makes Jarvis Core the conversation agent. Section 17 (added in M9b) lets
+plugins reach the home.
 
 ## Where things happen
 
@@ -959,3 +960,112 @@ the Anthropic integration (section 13.5) no longer have any effect.
 Open **Jewel**, set **Conversation agent** back to **Claude conversation**, turn **Prefer handling
 commands locally** back on, and click **Update**. Nothing else needs undoing. To remove Jarvis Core
 completely, delete the integration and the `custom_components/jarvis_core` folder, and restart.
+
+## 17. Plugins and the home (M9b)
+
+Until now Home Assistant called Jarvis Core. This section lets Jarvis Core call Home Assistant, so
+plugins can read and change things, play sound on the hub, speak without being asked, and react to
+events. It needs an access token, two test helpers, one sound file, and a small update to the
+integration.
+
+Before starting: take a full backup (section 5).
+
+### 17.1 A user and a token for Jarvis Core
+
+Jarvis Core signs in to Home Assistant as its own user, so what it does is separate from what you
+do, and its access can be removed without touching your account.
+
+1. **Settings → People → Users → Add user.** (If there is no **Users** tab, turn on **Advanced
+   mode** in your own profile first.)
+   - **Display name:** `Jarvis Core`. **Username:** `jarvis`. A long password; save it in your
+     password manager.
+   - Turn **on** **Administrator**. Home Assistant only lets an administrator listen for and fire
+     events such as `hub_alarm_started`, which plugins need (Will's decision, December 1st, 2026).
+   - Turn **on** **Can only log in from the local network**.
+2. Open a private browser window, go to Home Assistant, and sign in as `jarvis`.
+3. Click the user's name at the bottom of the sidebar → **Security** tab → **Long-lived access
+   tokens → Create token**. Name it `Jarvis Core`.
+4. **Copy the token now;** it is shown once. It goes in the container's settings file in 17.6 and
+   nowhere else: not this repo, a PR, a commit or a chat. Close the private window.
+
+This token can do anything an administrator can. If it ever leaks, delete it on the same page (or
+delete the `jarvis` user) and create a new one.
+
+### 17.2 Find the hub's name
+
+**Developer tools → States**, and type `assist_satellite` in the filter. Note the one entity id it
+shows, for example `assist_satellite.satellite_hub_assist_satellite`. It is the hub that speaks when
+a schedule or an event makes a plugin talk.
+
+### 17.3 Add the test helpers
+
+In the File editor, create `packages/hub_jarvis.yaml` and paste in the contents of
+`homeassistant/packages/hub_jarvis.yaml` from the repo. It adds a **Jarvis test switch** and a
+script, **Fire the Jarvis test event**. The test plugins use only these; no real device is touched.
+
+**Developer tools → YAML → Check configuration.** Do not restart yet.
+
+### 17.4 Upload the test sound
+
+**Media** (in the sidebar) **→ My media**, then the upload button, and choose
+`homeassistant/media/jarvis_test_tune.wav` from the repo folder on the PC. It must keep that name.
+
+### 17.5 Update the integration
+
+In the File editor, open each of these in `custom_components/jarvis_core/` and replace its whole
+contents with the file of the same name from the repo folder
+`homeassistant/custom_components/jarvis_core/`:
+
+- `client.py`
+- `conversation.py`
+- `manifest.json`
+
+Then restart Home Assistant (**Settings → System →** the power icon). The integration now tells
+Jarvis Core which hub spoke, and passes along the note that ties a spoken answer to the plugin that
+asked.
+
+After the restart, **Settings → Devices & services → Helpers** should list **Jarvis test switch**.
+
+### 17.6 Tell Jarvis Core
+
+In the `jarvis-core` container's console:
+
+1. Open the settings file:
+
+   ```bash
+   nano /etc/jarvis-core.env
+   ```
+
+2. Add three lines, with Home Assistant's address, the token from 17.1 and the entity id from 17.2
+   in place of the blanks. The address is the one you open Home Assistant with, starting `http://`;
+   on this install it has no port on the end (see "Where things happen" at the top).
+
+   ```
+   HA_URL=
+   HA_TOKEN=
+   JARVIS_SATELLITE=
+   ```
+
+3. Save with Ctrl+O, Enter, and leave with Ctrl+X.
+4. Update and restart the service: the three "Updating" steps in `docs/setup/jarvis-core.md`.
+
+**Pass: the status output includes "Loaded 8 plugin(s)" and "Connected to Home Assistant; listening
+for 2 event type(s)".** If instead it says the token was refused, the `HA_TOKEN` line is wrong. If
+it says it would not let Jarvis Core listen for an event, the `jarvis` user is not an administrator.
+
+### 17.7 Check it
+
+| Do | Expect |
+|---|---|
+| Say "Hey Jarvis, test the switch" | "The test switch was off. I turned it on." and the helper shows on |
+| Say "Hey Jarvis, test the sound" | "Here is the test tune.", the tune, then "Did you hear a tune?" and the ring turns blue |
+| **Developer tools → Actions →** `script.jarvis_fire_test_event` **→ Perform action** | a chime, then "The test event arrived." with nobody having spoken |
+
+The full checklist is in `docs/milestones/M09b-plugin-home.md`.
+
+### 17.8 Going back
+
+Delete the three lines from `/etc/jarvis-core.env` and restart the service: plugins that talk still
+work, and the ones that need the home say so. To remove everything: delete the `jarvis` user (its
+token goes with it), `packages/hub_jarvis.yaml` and the sound file, and restart Home Assistant. The
+updated integration files can stay; they work with or without the rest.

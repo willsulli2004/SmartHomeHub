@@ -58,7 +58,7 @@ conversation, written top to bottom). **[docs/plugin-guide.md](../docs/plugin-gu
 complete guide** to writing one, and is written so it can be handed to another person or an AI
 agent on its own.
 
-Three test plugins ship with the service. Say, or type:
+Eight test plugins ship with the service. Say, or type:
 
 | Phrase | Plugin | What it exercises |
 |---|---|---|
@@ -66,6 +66,12 @@ Three test plugins ship with the service. Say, or type:
 | "test repeat" + anything | `demo_echo` | words carried in the trigger, saved data |
 | "play the guessing game" | `demo_guessing_game` | a game: choices, many turns, rounds, a best score |
 | "test repeat crash" | `demo_echo` | a plugin that fails on purpose; the hub apologises and carries on |
+| "test the switch" | `demo_home` | reading and changing the home (a test switch only) |
+| "test a forbidden call" | `demo_home` | a plugin refused something its manifest does not list |
+| "test the sound" | `demo_sound` | say, play a clip, then ask |
+| "test ask me later" | `demo_ask_later` | the hub asks a question unasked, ten seconds later |
+| "test fire an event", "test event count" | `demo_events` | firing and hearing events; counts alarms silently |
+| "test schedule count" | `demo_schedule` | a schedule that runs once a minute, silently |
 
 Saying just "stop" or "cancel" as an answer ends any plugin.
 
@@ -100,6 +106,8 @@ All in `.env`; restart the service after a change.
 | `JARVIS_EFFORT` | `low` | How hard it thinks first: `low`, `medium` or `high`. Lower is quicker |
 | `JARVIS_PROMPT_FILE` | the built-in file | The instructions Claude is given |
 | `JARVIS_SESSION_MINUTES` | `5` | How long an unfinished conversation is remembered |
+| `HA_URL`, `HA_TOKEN` | none | Home Assistant's address and an access token, so plugins can reach the home. Without them, plugins that only talk still work |
+| `JARVIS_SATELLITE` | none | The hub that speaks when a schedule or event makes a plugin talk |
 | `JARVIS_PLUGINS_DIR` | `plugins/` beside the service | Where the plugins are |
 | `JARVIS_DATA_DIR` | `data/` where it is started | Where each plugin's saved data is kept |
 
@@ -116,7 +124,8 @@ length, tone, what to say when it cannot help. Edit the file, or copy it elsewhe
 | `sessions.py` | Remembers unfinished conversations for a few minutes |
 | `sdk.py` | What a plugin is given: `say`, `ask` and the rest. The only part plugins import |
 | `plugin_loader.py` | Finds plugin folders and refuses any that are not fit to load |
-| `plugin_manager.py` | Matches triggers, runs a plugin across turns, reloads on change, saves data |
+| `plugin_manager.py` | Matches triggers, runs a plugin across turns and on its own, events, schedules, reloads, saved data |
+| `home.py` | The link to Home Assistant: services, states and events |
 | `testing.py` | `PluginTester`, for testing a plugin from pytest |
 | `plugins/` | The plugins themselves (beside the package, not inside it) |
 | `agents/` | Things that answer what nothing else took. One for now: `claude.py` |
@@ -131,6 +140,14 @@ a request; today it always returns Claude.
 **How a plugin runs across turns.** A plugin's `run()` is started as a task. Each `ask` ends the
 turn with the microphone open and leaves the task waiting; the next thing said becomes the value
 of that `ask`. To the router, the plugin manager is a single handler standing in for every plugin.
+
+**How a plugin speaks on its own.** After `play` or `wait`, or when started by an event or
+schedule, nobody is waiting for a reply. What the plugin says goes through Home Assistant's
+`assist_satellite.announce`, and a question through `assist_satellite.start_conversation` with a
+marker. Home Assistant hands the marker back with the spoken answer, which is how the answer finds
+the plugin that asked.
+
+**The console never touches the real home.** It gives plugins a stand-in and prints what they do.
 
 ## The HTTP interface
 Every request carries `Authorization: Bearer <JARVIS_TOKEN>`.

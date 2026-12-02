@@ -27,8 +27,8 @@ extras and M6's analytics before cutting alarms or the robot link.
 | # | Milestone | Status |
 |---|---|---|
 | M8 | Jarvis Core | merged |
-| M9 | Plugin SDK: conversations | in review |
-| M9b | Plugin SDK: the home | planned |
+| M9 | Plugin SDK: conversations | merged |
+| M9b | Plugin SDK: the home | in review |
 | M10 | Alarms become a plugin | planned |
 | M11 | Music and "guess the song" | planned |
 | M12 | Sports plugin | planned |
@@ -296,6 +296,14 @@ system, and each half is testable alone.
   and listening for semantic events such as `hub_alarm_started`.
 - **Plugins:** dummy test plugins for each of those. The guide grows to cover them.
 - **Privacy:** what a plugin reads about the home stays on the mini PC; nothing new goes to Claude.
+- **As built (December 1st, 2026):**
+  - The token belongs to an administrator user, `jarvis` (Will's decision): Home Assistant only
+    lets an administrator listen for or fire custom events.
+  - Each plugin's manifest lists what it may read, call, fire and listen for, and anything else
+    is refused.
+  - A plugin can play a clip and then ask a question, and the hub can ask first and hear the
+    answer. Both go through Home Assistant's satellite actions.
+  - Plugins can now also start from an event or a schedule, not only a trigger phrase.
 
 ### M10 — Alarms become a plugin
 - Move the M5 alarm logic onto the plugin platform without changing the MQTT contract. This proves the
