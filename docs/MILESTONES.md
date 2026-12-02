@@ -18,7 +18,7 @@ Each milestone gets a doc in `docs/milestones/` when it is done (see CLAUDE.md).
 | M6b | Robot firmware | Nov 29 | merged |
 | M6c | Robot navigation | Nov 30 | merged |
 | M6d | Offline demo mode | Nov 30 | dropped |
-| M7 | Report and wrap-up | Dec 10 | in review |
+| M7 | Report and wrap-up | Dec 10 | merged |
 
 Target dates are a plan, not promises. Thanksgiving is November 26th. If Phase A slips, cut from M3's
 extras and M6's analytics before cutting alarms or the robot link.
@@ -26,13 +26,14 @@ extras and M6's analytics before cutting alarms or the robot link.
 ### Phase B — Jarvis platform (after December 1st)
 | # | Milestone | Status |
 |---|---|---|
-| M8 | Jarvis Core | planned |
+| M8 | Jarvis Core | in review |
 | M9 | Plugin SDK | planned |
 | M10 | Alarms become a plugin | planned |
 | M11 | Music and "guess the song" | planned |
 | M12 | Sports plugin | planned |
 | M13 | Proactive flows | planned |
 | M14 | ChatGPT route for family | planned |
+| later | A self-managing home: see "Where Phase B is heading" | not planned yet |
 
 ---
 
@@ -251,6 +252,28 @@ and "three clean demo runs"), because the live demo was done and the rest is sho
 - **Follow-ups:** supports continued conversations, so plugins can ask follow-up questions and HA's
   "start conversation" action works.
 - **Text console:** test conversations by typing.
+- **As built (December 1st, 2026):**
+  - Jarvis Core calls Claude itself (Will's decision), so it owns the prompt, the conversation
+    history and the choice of agent. The agent is a swappable part; there is one so far.
+  - Step 3 runs inside Home Assistant, in the integration, so a timer still belongs to the
+    satellite that asked. Jarvis Core answers "your turn" and is asked again only if Home
+    Assistant does not recognise the request.
+  - Plugins do not exist until M9, so steps 1 and 2 are proved by one built-in test conversation
+    ("test follow up").
+  - With Jarvis Core stopped, commands, timers and alarms still work.
+
+### Where Phase B is heading
+Will's goal for Jarvis Core, stated on December 1st, 2026: a home that looks after itself. It
+should notice and diagnose problems, propose the fix, and act once Will says to; and it should be
+able to build automations and plugins. None of this is planned as milestones yet. What it will need:
+- **More than one agent,** chosen per task: answering, diagnosing, drafting. M8's `agents/` folder
+  and `Router._choose_agent` are where they go.
+- **Claude seeing the home's state and proposing changes.** Today it sees neither, under the
+  project's privacy rule. Sending device states or logs to Claude is a change to that rule, for
+  Will to decide, feature by feature.
+- **Approval before action:** a proposal is spoken or shown, and nothing changes until Will agrees.
+  M9's follow-up questions are the mechanism.
+- **A safe way to add what it writes:** generated automations and plugins reviewed before they run.
 
 ### M9 — Plugin SDK
 - **Format:** a plugin is a folder with a manifest and a Python file.

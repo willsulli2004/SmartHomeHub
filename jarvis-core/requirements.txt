@@ -1,0 +1,4 @@
+# Jarvis Core needs two libraries; everything else is in Python itself.
+# Pinned so the container and the development PC run the same versions.
+aiohttp==3.14.5
+anthropic==2.16.0

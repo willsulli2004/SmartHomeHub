@@ -1,0 +1,23 @@
+# systemd unit for Jarvis Core on its Proxmox container.
+# Install steps: docs/setup/jarvis-core.md.
+#
+# Settings (the token and the Claude API key) come from /etc/jarvis-core.env,
+# which only root can read. They are never written in this file.
+
+[Unit]
+Description=Smart Home Hub Jarvis Core
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jarvis-core
+WorkingDirectory=/opt/jarvis-core
+EnvironmentFile=/etc/jarvis-core.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/jarvis-core/venv/bin/python -m jarvis_core --env-file /dev/null
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

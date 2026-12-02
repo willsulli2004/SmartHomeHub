@@ -6,8 +6,8 @@ first device is a voice satellite (ESP32-S3) that controls the home, answers que
 alarms, and will later run custom plugins (games, sports updates, proactive announcements).
 
 - **Courses:** this is Will's independent study at UNLV and part of his CpE417 final project, which is
-  **due December 1st, 2026**. Until then, Phase A in `docs/MILESTONES.md` is the critical path; stay
-  inside the current milestone's scope.
+  **due December 1st, 2026** (report December 10th). Phase A in `docs/MILESTONES.md` is finished;
+  Phase B, the Jarvis platform, began with M8. Stay inside the current milestone's scope.
 - **CpE417 robot:** the final project pairs the hub with an alarm robot that talks to it over MQTT.
   Since November 27th, 2026 the robot's firmware lives in this repo too (`firmware/robot/`), beside
   the hub side and the MQTT contract (`docs/robot-integration.md`). It is a separate device with its
@@ -15,7 +15,8 @@ alarms, and will later run custom plugins (games, sports updates, proactive anno
 - **Privacy:**
   - All audio, speech processing and data stay on the home network.
   - No public cloud services, with one approved exception: the text of a question (never audio) may go
-    to the Claude API for answering.
+    to the Claude API for answering. Since M8 Jarvis Core makes that call itself. Claude is given no
+    tools and nothing about the home; giving it either is a change to this rule that Will decides.
 - **Camera:** out of scope for now. Do not add camera code.
 
 ## Architecture
@@ -29,7 +30,9 @@ alarms, and will later run custom plugins (games, sports updates, proactive anno
    - dashboards
 3. **Local services (Python, in this repo):**
    - Phase A: `services/alarm-analytics/` processes robot telemetry and publishes results to HA over MQTT.
-   - Phase B: `jarvis-core/` is Will's own conversation agent and plugin platform.
+   - Phase B: `jarvis-core/` is Will's own conversation agent and plugin platform. It routes each
+     request: its own handlers, then Home Assistant's commands, then an agent (Claude). The
+     integration in `homeassistant/custom_components/jarvis_core/` connects it to Home Assistant.
 
 Follow Will's four-layer design: devices → HA entities → reusable scripts → semantic events → pluggable
 triggers. New features fire or consume semantic events instead of wiring triggers straight to devices.
@@ -112,10 +115,11 @@ an explicit test checklist.
   sentences (with `hassil`, Home Assistant's own matcher) and the template logic. It cannot check that
   the live instance loads a package; Will runs "Check configuration" after copying.
 - **All Python tests at once:** `.\.venv\Scripts\python.exe -m pytest` from the repo folder runs the
-  Home Assistant, mock robot and analytics tests (`pytest.ini` lists them).
+  Home Assistant, mock robot, analytics, robot tool and Jarvis Core tests (`pytest.ini` lists them).
 - **Python:** `pytest` for every service and plugin. Logic must be testable without hardware: mock MQTT,
-  fake HA responses, the mock robot. Jarvis Core gets a text console (Phase B) so conversations can be
-  tested by typing.
+  fake HA responses, the mock robot. Jarvis Core has a text console so conversations can be tested by
+  typing: `..\.venv\Scripts\python.exe -m jarvis_core console` from `jarvis-core/` (add `--no-claude`
+  to run without a key). Its tests never call the real Claude API.
 - **Legacy Arduino component tests** live in `tests/hardware/arduino/` and are kept as reference for
   re-checking hardware. Compile them with `arduino-cli` if needed:
 
@@ -133,7 +137,7 @@ an explicit test checklist.
    - Verify how ESPHome's volume maps to amplitude before relying on it.
 4. **Secrets live only in gitignored files.**
    - ESPHome: `firmware/satellite/secrets.yaml`.
-   - Python services: `.env` files.
+   - Python services: `.env` files (for Jarvis Core that includes the Claude API key and its token).
    - Robot firmware: `firmware/robot/.env`, and the header `robot.py` generates from it
      (`firmware/robot/AlarmBot/secrets.h`).
    - Legacy Arduino tests: `HubSecrets.h` in the Arduino libraries folder.
@@ -231,9 +235,10 @@ LED supply first; a diode in the LED power lead or a level shifter on the data w
     firmware/satellite/           ESPHome config, packages/, components/, includes/ (small C++
                                   helpers), sounds/, secrets.example.yaml
     hardware/enclosure/           STEP files for the 3D printed enclosure
-    homeassistant/                HA packages, custom sentences, dashboards, tests/
+    homeassistant/                HA packages, custom sentences, dashboards, custom_components/
+                                  (the Jarvis Core integration), tests/
     services/alarm-analytics/     robot telemetry processing (M6); runs in its own Proxmox container
-    jarvis-core/                  conversation agent + plugin platform (Phase B)
+    jarvis-core/                  conversation agent + plugin platform (Phase B, from M8)
     tools/mock-robot/             mock robot for testing the hub side (M6)
     tests/hardware/arduino/       legacy Arduino component tests
     tests/hardware/pc/            PC side of the legacy tests
