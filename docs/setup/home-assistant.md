@@ -856,8 +856,8 @@ Before starting: take a full backup (section 5), and have Jarvis Core running on
 
 ### 16.1 Let Home Assistant reach the PC
 
-While Jarvis Core runs on the PC, Home Assistant has to connect to the PC on port 8770, and Windows
-blocks that by default.
+"The PC" in this section is the Windows PC that Jarvis Core is running on, not the mini PC. Home
+Assistant, on the mini PC, has to connect to it on port 8770, and Windows blocks that by default.
 
 0. **The service must be running.** Nothing answers on port 8770 unless the Jarvis Core window is
    open and shows "listening on port 8770" (`jarvis-core/README.md`, "Run the service"). Check on the
@@ -885,7 +885,9 @@ blocks that by default.
 3. **Check from another device.** On a phone on the home Wi-Fi, open `http://` + that address +
    `:8770/v1/health` in a browser. **Pass: a short line containing `unauthorised`.** That means the
    service was reached and correctly refused a request without the token. A page that never loads
-   means the firewall or the address is wrong.
+   means the firewall or the address is wrong, or the phone is not on the home Wi-Fi, has a VPN on,
+   or changed the address to `https://`. The phone is only a stand-in for Home Assistant: if it
+   will not load, carry on, and step 4 of section 16.2 is the real test.
 
 ### 16.2 Install the integration
 
@@ -910,13 +912,17 @@ blocks that by default.
    Seven files and one in `translations`. `__init__.py` has two underscores on each side.
 3. Restart Home Assistant: **Settings → System →** the power icon → **Restart Home Assistant**.
 4. **Settings → Devices & services → Add integration**, search for **Jarvis Core**.
-   - **Address:** `http://` + the PC's address + `:8770`
+   - **Address:** `http://` + the Windows PC's address from section 16.1 + `:8770`
    - **Token:** the `JARVIS_TOKEN` value from `jarvis-core\.env`
 5. **Pass: it is added with one device, Jarvis Core.** "Could not reach" means section 16.1;
    "refused the token" means the token was mistyped.
 
 If Jarvis Core is not in the search, the folder is in the wrong place or a file is missing:
 **Settings → System → Logs** names the problem.
+
+If adding it fails with **Invalid handler specified**, Home Assistant has not noticed a file yet
+(the log says `No module named ... config_flow`). Check the eight file names, restart Home
+Assistant again, and retry.
 
 ### 16.3 Point the assistant at Jarvis Core
 

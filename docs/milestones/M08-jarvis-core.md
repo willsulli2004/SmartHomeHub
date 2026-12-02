@@ -6,6 +6,23 @@ The hub's own conversation agent. Every request goes to Jarvis Core first, and i
 its own handlers, Home Assistant's built-in commands, or Claude. Later milestones add plugins and more
 agents here without touching Home Assistant again.
 
+## Where it stands
+Will's results on December 1st, 2026, with Jarvis Core running on the Windows PC: all twelve tests
+pass. That is the first real call to Claude and the first run of the integration inside Home
+Assistant (2026.11.3); neither needed a code change.
+
+Three things got in the way during set-up, all in the guide and none in the code:
+- **The health page did not load** because the service was not running; section 16.1 had not said
+  to start it first. It now does.
+- **Windows had the home Wi-Fi marked Public,** so the firewall rule, which is for Private
+  networks, did not apply. Will switched it to Private. The phone still could not load the page;
+  Home Assistant could, which is what matters. Why the phone could not was not found.
+- **"Invalid handler specified" when adding the integration:** Home Assistant could not find
+  `config_flow.py` although it was there, and found it after a restart. Section 16.2 now says so.
+
+Not reported: how long a spoken answer takes with Claude Opus 5.5, so the default model is
+unchanged. The container has not been set up; Jarvis Core answers only while the PC is on.
+
 ## What was built
 **The service** (`jarvis-core/`, new):
 - `jarvis_core/router.py` — the routing order. `first()` tries a handler that is waiting for an
@@ -135,7 +152,8 @@ Checks Claude ran:
 - The parameters sent to Claude were checked against the installed Anthropic library's own list.
 - Home Assistant's agent interface was read from its source at version 2026.11.3, the version Will
   runs.
-- Not run: any real call to Claude (Claude has no key), and the integration inside Home Assistant.
+- Not run by Claude: any real call to Claude (Claude has no key), and the integration inside Home
+  Assistant. Will's tests covered both.
 
 ## Deviations from the plan
 - **Jarvis Core calls Claude itself** (Will's decision when confirming). The plan recommended leaving
@@ -152,11 +170,6 @@ Checks Claude ran:
 - **A container guide and systemd unit were written now,** though the container is for after testing.
 
 ## Known limitations / follow-ups
-- **The integration has never run inside Home Assistant.** It is written against the 2026.11.3
-  source, but this is its first contact with the real thing. If it fails to load, the log in
-  **Settings → System → Logs** names the line; fixes go on this branch.
-- **No real Claude call has been made.** The request is checked against the library, not the API.
-  If test 2 fails with "not set up correctly", the service's window says why.
 - **A question costs two round trips and a second or two more than before,** because Home Assistant
   is tried between them. Model speed is the larger part; `JARVIS_MODEL` and `JARVIS_EFFORT` tune it.
 - **Speed and cost are unmeasured.** Claude Opus 5.5 costs more per question than a smaller model.
