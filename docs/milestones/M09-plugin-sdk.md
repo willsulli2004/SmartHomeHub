@@ -11,6 +11,15 @@ Will's decisions when confirming the plan (December 1st, 2026): two milestones; 
 built to exercise everything; and a guide another agent can build plugins from. Real plugins are
 games and other long back-and-forth conversations, for later.
 
+## Where it stands
+Will's results on December 1st, 2026: all eleven tests pass, four in the console on the PC and seven
+by voice with the container updated. That includes a full guessing game by voice with every answer
+taken without the wake word, "stop" ending it, a plugin failing on purpose without disturbing the
+hub, hot reload, and saved data surviving a restart. No code change was needed.
+
+Not reported: whether any spoken number or word was misheard in test 8. None was mentioned, so the
+helpers are unchanged.
+
 ## What was built
 **The platform** (`jarvis-core/jarvis_core/`):
 - `sdk.py` — new. What a plugin is given: `say`, `ask`, `ask_number`, `ask_yes_no`, `ask_choice`,
@@ -157,7 +166,7 @@ Checks Claude ran:
 - The three plugins were played in the console.
 - A second agent was given only `docs/plugin-guide.md` and asked to build a plugin from it. See
   "The guide, tried out" below.
-- Not run: anything by voice, and the container update.
+- Not run by Claude: anything by voice, and the container update. Will's tests covered both.
 
 ### The guide, tried out
 To check the guide is enough by itself, a fresh agent was given the guide, told not to read the
@@ -193,8 +202,8 @@ The corrected guide has not been tried by a second fresh agent.
   the guide trial.
 
 ## Known limitations / follow-ups
-- **Nothing here has been heard.** How well the speech recogniser's spelling of numbers, "yes" and
-  short words suits the helpers is only known from M5's experience with times. Test 8 is the check.
+- **Spoken answers have had one session of testing,** which passed. Numbers above ten, and words the
+  recogniser spells unusually, are still thinly tried.
 - **Plugins cannot touch the home, play sound, speak unasked or use Claude.** M9b adds the first
   three.
 - **The everyday-request list is fixed** (44 phrases). A trigger could still collide with a Home
