@@ -17,8 +17,8 @@ by voice with the container updated. That includes a full guessing game by voice
 taken without the wake word, "stop" ending it, a plugin failing on purpose without disturbing the
 hub, hot reload, and saved data surviving a restart. No code change was needed.
 
-Not reported: whether any spoken number or word was misheard in test 8. None was mentioned, so the
-helpers are unchanged.
+Will confirmed that no number or word was misheard in the game by voice, so the helpers that
+understand spoken answers are unchanged.
 
 ## What was built
 **The platform** (`jarvis-core/jarvis_core/`):
