@@ -15,9 +15,14 @@ User=jarvis-core
 WorkingDirectory=/opt/jarvis-core
 EnvironmentFile=/etc/jarvis-core.env
 Environment=PYTHONUNBUFFERED=1
+# Plugins are copied to /opt/jarvis-core/plugins; what they save lives in
+# /var/lib/jarvis-core, which systemd creates and which survives updates.
+Environment=JARVIS_PLUGINS_DIR=/opt/jarvis-core/plugins
+Environment=JARVIS_DATA_DIR=/var/lib/jarvis-core
 ExecStart=/opt/jarvis-core/venv/bin/python -m jarvis_core --env-file /dev/null
 Restart=always
 RestartSec=5
+StateDirectory=jarvis-core
 
 [Install]
 WantedBy=multi-user.target

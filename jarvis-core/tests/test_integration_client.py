@@ -17,9 +17,8 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from fakes import RecordingAgent
+from fakes import NumberHandler, RecordingAgent
 
-from jarvis_core.handlers.follow_up_test import FollowUpTest
 from jarvis_core.router import Router
 from jarvis_core.server import build_app
 from jarvis_core.sessions import SessionStore
@@ -36,7 +35,7 @@ TOKEN = "test-token"
 
 def run(steps, *, token: str = TOKEN, app: web.Application | None = None):
     async def go():
-        router = Router([FollowUpTest()], RecordingAgent("Because of scattering."), SessionStore())
+        router = Router([NumberHandler()], RecordingAgent("Because of scattering."), SessionStore())
         async with TestServer(app or build_app(router, TOKEN)) as server, aiohttp.ClientSession() as session:
             return await steps(ha_client.JarvisCoreClient(session, str(server.make_url("")), token))
 
@@ -62,10 +61,10 @@ def test_pass_to_home_assistant_is_none():
 
 def test_a_reply_and_its_follow_up():
     async def steps(client):
-        return await converse(client, "test follow up"), await converse(client, "nine")
+        return await converse(client, "ask me a number"), await converse(client, "nine")
 
     first, second = run(steps)
-    assert first.speech == "Pick a number between one and ten." and first.continue_conversation is True
+    assert first.speech == "Pick a number." and first.continue_conversation is True
     assert second.speech == "You picked nine." and second.continue_conversation is False
 
 

@@ -1,0 +1,7 @@
+# A dummy plugin for testing the platform: a game with many turns.
+name = "demo_guessing_game"
+description = "Test plugin: a higher-or-lower number guessing game with rounds and a best score."
+version = "0.1.0"
+triggers = [
+    "(play|start|test) [the|a] guessing game",
+]
