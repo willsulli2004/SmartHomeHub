@@ -44,3 +44,30 @@ class FakeAnthropic:
         if isinstance(self._result, Exception):
             raise self._result
         return self._result
+
+
+NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+
+class NumberHandler:
+    """A hand-written handler for the router's tests: asks for a number, repeats it."""
+
+    name = "number_handler"
+
+    def matches(self, request: Request) -> bool:
+        return "ask me a number" in request.text.lower()
+
+    async def handle(self, request: Request, session) -> Reply:
+        if session.owner != self.name:
+            session.owner = self.name
+            session.state = {"tries": 0}
+            return Reply("Pick a number.", continue_conversation=True, handled_by=self.name)
+        word = request.text.lower().strip(" .")
+        if word in NUMBER_WORDS or word.isdigit():
+            session.owner = None
+            return Reply(f"You picked {word}.", handled_by=self.name)
+        session.state["tries"] += 1
+        if session.state["tries"] >= 2:
+            session.owner = None
+            return Reply("I will stop there.", handled_by=self.name)
+        return Reply("I did not catch a number.", continue_conversation=True, handled_by=self.name)

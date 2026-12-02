@@ -1,13 +1,12 @@
-"""The routing order, sessions and the follow-up test conversation."""
+"""The routing order and sessions, with a hand-written handler standing in for plugins."""
 
 from __future__ import annotations
 
 import asyncio
 
 import pytest
-from fakes import RecordingAgent
+from fakes import NumberHandler, RecordingAgent
 
-from jarvis_core.handlers.follow_up_test import FollowUpTest, parse_number
 from jarvis_core.models import Reply, Request, Session
 from jarvis_core.router import Router
 from jarvis_core.sessions import MAX_HISTORY_TURNS, SessionStore
@@ -24,7 +23,7 @@ class Clock:
 def make(agent: RecordingAgent | None = None, handlers=None, clock: Clock | None = None):
     agent = agent or RecordingAgent()
     sessions = SessionStore(ttl_seconds=300, clock=clock or Clock())
-    return Router(handlers if handlers is not None else [FollowUpTest()], agent, sessions), agent, sessions
+    return Router(handlers if handlers is not None else [NumberHandler()], agent, sessions), agent, sessions
 
 
 def ask(router: Router, text: str, conversation: str = "c1") -> Reply | None:
@@ -45,15 +44,15 @@ def test_an_ordinary_request_is_passed_to_home_assistant():
 
 def test_a_trigger_is_taken_before_home_assistant():
     router, _, _ = make()
-    reply = ask(router, "Test follow up.")
-    assert reply is not None and reply.handled_by == "follow_up_test"
+    reply = ask(router, "Ask me a number.")
+    assert reply is not None and reply.handled_by == "number_handler"
 
 
 def test_a_waiting_handler_gets_the_next_turn_even_if_it_looks_like_a_command():
     router, _, _ = make()
-    ask(router, "test follow up")
+    ask(router, "ask me a number")
     reply = ask(router, "turn on the lights")
-    assert reply is not None and reply.handled_by == "follow_up_test"
+    assert reply is not None and reply.handled_by == "number_handler"
 
 
 def test_fallback_asks_the_agent():
@@ -66,8 +65,8 @@ def test_fallback_asks_the_agent():
 
 def test_follow_up_asks_then_repeats_the_number():
     router, _, _ = make()
-    first = ask(router, "hey test follow up")
-    assert first.speech == "Pick a number between one and ten."
+    first = ask(router, "hey ask me a number")
+    assert first.speech == "Pick a number."
     assert first.continue_conversation is True
     second = ask(router, "Seven.")
     assert second.speech == "You picked seven."
@@ -76,14 +75,14 @@ def test_follow_up_asks_then_repeats_the_number():
 
 def test_after_the_answer_the_conversation_is_over():
     router, _, _ = make()
-    ask(router, "test follow up")
+    ask(router, "ask me a number")
     ask(router, "3")
     assert ask(router, "turn on the lights") is None
 
 
 def test_follow_up_asks_again_once_then_gives_up():
     router, _, _ = make()
-    ask(router, "test follow up")
+    ask(router, "ask me a number")
     again = ask(router, "banana")
     assert again.continue_conversation is True and "did not catch" in again.speech
     gave_up = ask(router, "banana")
@@ -93,7 +92,7 @@ def test_follow_up_asks_again_once_then_gives_up():
 
 def test_two_conversations_do_not_mix():
     router, _, _ = make()
-    ask(router, "test follow up", "a")
+    ask(router, "ask me a number", "a")
     assert ask(router, "seven", "b") is None
     assert ask(router, "seven", "a").speech == "You picked seven."
 
@@ -101,19 +100,9 @@ def test_two_conversations_do_not_mix():
 def test_a_question_left_unanswered_is_forgotten_after_the_timeout():
     clock = Clock()
     router, _, _ = make(clock=clock)
-    ask(router, "test follow up")
+    ask(router, "ask me a number")
     clock.now += 301
     assert ask(router, "seven") is None
-
-
-@pytest.mark.parametrize(
-    ("said", "number"),
-    [("seven", 7), ("Seven.", 7), ("7", 7), ("I pick 10", 10), ("number three please", 3),
-     ("for", 4), ("too", 2), ("ten", 10), ("eleven", None), ("0", None), ("banana", None),
-     ("one for the road", 1), ("go to bed", None)],
-)  # fmt: skip
-def test_parse_number(said, number):
-    assert parse_number(said) == number
 
 
 # ---- handlers that misbehave ------------------------------------------------
@@ -149,6 +138,29 @@ def test_a_handler_that_crashes_apologises_and_lets_go():
 def test_the_microphone_is_not_held_open_for_a_handler_that_is_not_waiting():
     router, _, _ = make(handlers=[AsksWithoutWaiting()])
     assert ask(router, "anything").continue_conversation is False
+
+
+class ForgetsItWasWaiting:
+    """Like the plugin manager when a plugin's question has timed out."""
+
+    name = "forgetful"
+
+    def matches(self, request: Request) -> bool:
+        return "start" in request.text
+
+    async def handle(self, request: Request, session: Session) -> Reply | None:
+        if "start" in request.text:
+            session.owner = self.name
+            return Reply("Well?", continue_conversation=True, handled_by=self.name)
+        session.owner = None
+        return None
+
+
+def test_a_handler_with_nothing_to_continue_lets_the_request_go_on():
+    router, _, _ = make(handlers=[ForgetsItWasWaiting()])
+    assert ask(router, "start").continue_conversation is True
+    assert ask(router, "turn on the lights") is None
+    assert ask(router, "start").speech == "Well?"
 
 
 def test_a_session_whose_handler_no_longer_exists_starts_afresh():

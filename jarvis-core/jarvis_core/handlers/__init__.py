@@ -1,7 +1,7 @@
 """Handlers: the things that can take a request before Home Assistant sees it.
 
-In M8 there is one, a test conversation. M9 replaces this folder's contents
-with plugins loaded from disk; the Handler shape below is what they will fill.
+There is one: the plugin manager (plugin_manager.py), which stands in for every
+plugin. Plugins themselves are not handlers; they are written against sdk.py.
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ class Handler(Protocol):
     def matches(self, request: Request) -> bool:
         """True if this request should start a conversation with this handler."""
 
-    async def handle(self, request: Request, session: Session) -> Reply:
-        """Answer the request.
+    async def handle(self, request: Request, session: Session) -> Reply | None:
+        """Answer the request, or return None if there is nothing to answer after all.
 
         To ask a question and receive the user's answer on the next turn, set
         `session.owner = self.name` and return a Reply with

@@ -1,0 +1,7 @@
+# A dummy plugin for testing the platform: a trigger with a slot, no questions.
+name = "demo_echo"
+description = "Test plugin: repeats what you say after 'test repeat', and counts how often."
+version = "0.1.0"
+triggers = [
+    "test (repeat|echo) {phrase}",
+]

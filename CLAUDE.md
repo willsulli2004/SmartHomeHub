@@ -31,8 +31,12 @@ alarms, and will later run custom plugins (games, sports updates, proactive anno
 3. **Local services (Python, in this repo):**
    - Phase A: `services/alarm-analytics/` processes robot telemetry and publishes results to HA over MQTT.
    - Phase B: `jarvis-core/` is Will's own conversation agent and plugin platform. It routes each
-     request: its own handlers, then Home Assistant's commands, then an agent (Claude). The
-     integration in `homeassistant/custom_components/jarvis_core/` connects it to Home Assistant.
+     request: plugins, then Home Assistant's commands, then an agent (Claude). The integration in
+     `homeassistant/custom_components/jarvis_core/` connects it to Home Assistant. It runs in its
+     own Proxmox container (`docs/setup/jarvis-core.md`).
+   - Plugins live in `jarvis-core/plugins/<name>/` and are written against `jarvis_core/sdk.py`
+     only. `docs/plugin-guide.md` is the contract: keep it exactly in step with the SDK, because
+     it is handed to other agents to build plugins from.
 
 Follow Will's four-layer design: devices → HA entities → reusable scripts → semantic events → pluggable
 triggers. New features fire or consume semantic events instead of wiring triggers straight to devices.
@@ -119,7 +123,8 @@ an explicit test checklist.
 - **Python:** `pytest` for every service and plugin. Logic must be testable without hardware: mock MQTT,
   fake HA responses, the mock robot. Jarvis Core has a text console so conversations can be tested by
   typing: `..\.venv\Scripts\python.exe -m jarvis_core console` from `jarvis-core/` (add `--no-claude`
-  to run without a key). Its tests never call the real Claude API.
+  to run without a key). Its tests never call the real Claude API. `python -m jarvis_core plugins`
+  lists the plugins and says why any was refused; each plugin's tests sit in its own folder.
 - **Legacy Arduino component tests** live in `tests/hardware/arduino/` and are kept as reference for
   re-checking hardware. Compile them with `arduino-cli` if needed:
 
@@ -230,6 +235,7 @@ LED supply first; a diode in the LED power lead or a level shifter on the data w
     docs/setup/                   setup guides (Home Assistant, Proxmox, ...)
     docs/robot-integration.md     robot setup guide + MQTT contract (M6)
     docs/robot-navigation.md      how the robot drives today and how to refine it
+    docs/plugin-guide.md          how to write a Jarvis plugin (self-contained; for people and agents)
     firmware/robot/               alarm robot firmware (Arduino sketch in AlarmBot/), robot.py to build
                                   and upload, hardware test sketches in tests/
     firmware/satellite/           ESPHome config, packages/, components/, includes/ (small C++

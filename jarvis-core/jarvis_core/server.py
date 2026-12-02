@@ -19,6 +19,7 @@ from aiohttp import web
 
 from . import __version__
 from .models import Reply, Request
+from .plugin_manager import PluginManager
 from .router import Router
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,8 +92,14 @@ async def _converse(request: web.Request) -> web.Response:
     return web.json_response(_reply_json(reply))
 
 
-def build_app(router: Router, token: str) -> web.Application:
+def build_app(router: Router, token: str, plugins: PluginManager | None = None) -> web.Application:
     app = web.Application(middlewares=[_require_token], client_max_size=64 * 1024)
+    if plugins is not None:
+        # End any conversation in progress when the service stops.
+        async def _close_plugins(_: web.Application) -> None:
+            await plugins.close()
+
+        app.on_cleanup.append(_close_plugins)
     app[ROUTER_KEY] = router
     app[TOKEN_KEY] = token
     app.router.add_get("/v1/health", _health)

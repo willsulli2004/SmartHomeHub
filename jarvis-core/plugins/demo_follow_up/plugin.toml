@@ -1,0 +1,7 @@
+# A dummy plugin for testing the platform: one question, one answer.
+name = "demo_follow_up"
+description = "Test plugin: asks for a number and repeats it back."
+version = "0.1.0"
+triggers = [
+    "test [the] follow[ ]up",
+]

@@ -2,7 +2,8 @@
 
 The order, from the milestone list:
 
-    1. a handler that asked a question and is waiting for the answer
+    1. a handler (in practice, a plugin) that asked a question and is waiting
+       for the answer
     2. a handler whose trigger matches
     3. Home Assistant's built-in commands (lights, timers, alarms)
     4. an agent (Claude)
@@ -39,16 +40,24 @@ class Router:
         """Steps 1 and 2. None means no handler wanted it."""
         session = self._sessions.get(request.conversation_id)
 
-        handler = None
+        # Step 1: whoever is waiting for this answer.
         if session.owner is not None:
-            handler = next((h for h in self._handlers if h.name == session.owner), None)
-            if handler is None:
-                session.owner = None  # its handler is gone; start afresh
-        if handler is None:
-            handler = next((h for h in self._handlers if h.matches(request)), None)
+            waiting = next((h for h in self._handlers if h.name == session.owner), None)
+            if waiting is not None:
+                reply = await self._run(waiting, request, session)
+                if reply is not None:
+                    return reply
+            # Its handler is gone, or had nothing to continue (its question
+            # timed out, say): treat this as a fresh request.
+            session.owner = None
+
+        # Step 2: a trigger.
+        handler = next((h for h in self._handlers if h.matches(request)), None)
         if handler is None:
             return None
+        return await self._run(handler, request, session)
 
+    async def _run(self, handler: Handler, request: Request, session: Session) -> Reply | None:
         try:
             reply = await handler.handle(request, session)
         except Exception:  # noqa: BLE001 - one broken handler must not take the hub down
@@ -56,6 +65,8 @@ class Router:
             session.owner = None
             session.state = {}
             return Reply(SORRY_HANDLER_FAILED, handled_by=f"{handler.name} (failed)")
+        if reply is None:
+            return None
         if session.owner is None and reply.continue_conversation:
             # Asked a question without staying to hear the answer: the next turn
             # would go somewhere else, so do not hold the microphone open.

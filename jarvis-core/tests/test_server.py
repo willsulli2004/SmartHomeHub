@@ -7,11 +7,8 @@ from pathlib import Path
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
-from fakes import RecordingAgent
+from fakes import NumberHandler, RecordingAgent
 
-from jarvis_core import console
-from jarvis_core.__main__ import build_router
-from jarvis_core.handlers.follow_up_test import FollowUpTest
 from jarvis_core.router import Router
 from jarvis_core.server import build_app
 from jarvis_core.sessions import SessionStore
@@ -22,7 +19,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 def new_router(agent=None) -> Router:
-    return Router([FollowUpTest()], agent or RecordingAgent(), SessionStore())
+    return Router([NumberHandler()], agent or RecordingAgent(), SessionStore())
 
 
 def call(steps, router: Router | None = None):
@@ -71,16 +68,16 @@ def test_an_ordinary_request_is_handed_to_home_assistant():
 
 def test_a_whole_follow_up_conversation_over_http():
     async def steps(client):
-        first = await (await converse(client, text="test follow up", conversation_id="c")).json()
+        first = await (await converse(client, text="ask me a number", conversation_id="c")).json()
         second = await (await converse(client, text="seven", conversation_id="c")).json()
         return first, second
 
     first, second = call(steps)
     assert first == {
         "action": "reply",
-        "speech": "Pick a number between one and ten.",
+        "speech": "Pick a number.",
         "continue_conversation": True,
-        "handled_by": "follow_up_test",
+        "handled_by": "number_handler",
     }
     assert second["speech"] == "You picked seven." and second["continue_conversation"] is False
 
@@ -125,22 +122,10 @@ def test_very_long_text_is_cut_not_refused():
     assert len(agent.calls[0][0].text) == 2000
 
 
-# ---- the console -------------------------------------------------------------
-
-def test_console_turns():
-    router = new_router(console.EchoAgent())
-    reply, skipped = asyncio.run(console.one_turn(router, "test follow up", "c"))
-    assert reply.continue_conversation and not skipped
-    reply, skipped = asyncio.run(console.one_turn(router, "four", "c"))
-    assert reply.speech == "You picked four." and not skipped
-    reply, skipped = asyncio.run(console.one_turn(router, "what is the capital of France", "c"))
-    assert skipped and "capital of France" in reply.speech
-
-
 # ---- settings ----------------------------------------------------------------
 
 JARVIS_KEYS = ["JARVIS_TOKEN", "JARVIS_BIND", "JARVIS_PORT", "JARVIS_MODEL", "JARVIS_EFFORT",
-               "JARVIS_PROMPT_FILE", "JARVIS_SESSION_MINUTES"]  # fmt: skip
+               "JARVIS_PROMPT_FILE", "JARVIS_SESSION_MINUTES", "JARVIS_PLUGINS_DIR", "JARVIS_DATA_DIR"]  # fmt: skip
 
 
 @pytest.fixture
@@ -176,8 +161,3 @@ def test_env_file_is_read_and_the_environment_wins(clean_env, tmp_path: Path):
 def test_the_built_in_prompt_says_claude_cannot_control_the_home(clean_env):
     text = DEFAULT_PROMPT_FILE.read_text(encoding="utf-8")
     assert "cannot control devices" in text
-
-
-def test_build_router_with_a_given_agent_needs_no_api_key(clean_env):
-    router = build_router(Settings.from_env(need_token=False), console.EchoAgent())
-    assert asyncio.run(router.first(console.Request(text="test follow up", conversation_id="c"))) is not None

@@ -13,6 +13,8 @@ from pathlib import Path
 
 PACKAGE_FOLDER = Path(__file__).parent
 DEFAULT_PROMPT_FILE = PACKAGE_FOLDER / "prompts" / "voice.txt"
+# The plugins that ship with the service sit beside the package: jarvis-core/plugins.
+DEFAULT_PLUGINS_DIR = PACKAGE_FOLDER.parent / "plugins"
 
 
 def load_env_file(path: Path) -> None:
@@ -41,6 +43,8 @@ class Settings:
     effort: str           # how hard Claude thinks: low, medium, high
     prompt_file: Path     # the instructions Claude is given
     session_minutes: float  # how long an unfinished conversation is remembered
+    plugins_dir: Path     # the folder of plugins
+    data_dir: Path        # where each plugin's saved data is kept
 
     @classmethod
     def from_env(cls, *, need_token: bool = True) -> "Settings":
@@ -55,4 +59,6 @@ class Settings:
             effort=os.environ.get("JARVIS_EFFORT", "low"),
             prompt_file=Path(os.environ.get("JARVIS_PROMPT_FILE") or DEFAULT_PROMPT_FILE),
             session_minutes=float(os.environ.get("JARVIS_SESSION_MINUTES", "5")),
+            plugins_dir=Path(os.environ.get("JARVIS_PLUGINS_DIR") or DEFAULT_PLUGINS_DIR),
+            data_dir=Path(os.environ.get("JARVIS_DATA_DIR") or "data"),
         )
