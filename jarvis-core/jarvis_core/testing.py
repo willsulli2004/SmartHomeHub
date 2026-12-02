@@ -84,13 +84,15 @@ class FakeHome:
         targets = data.get("entity_id") or []
         for entity_id in [targets] if isinstance(targets, str) else list(targets):
             before = self.states.get(entity_id)
+            if before is None:
+                continue  # no such entity: the call is recorded, and nothing changes
             if service in _TURNS_ON:
                 new = _TURNS_ON[service]
             elif service == "toggle":
-                new = "off" if before is not None and before.state == "on" else "on"
+                new = "off" if before.state == "on" else "on"
             else:
                 continue
-            self.states[entity_id] = State(entity_id, new, dict(before.attributes) if before else {})
+            self.states[entity_id] = State(entity_id, new, dict(before.attributes))
 
     async def state(self, entity_id: str) -> State | None:
         if self.unreachable:
@@ -158,6 +160,7 @@ class PluginTester:
         seed: int = 0,
         store: dict[str, Any] | None = None,
         home: dict[str, Any] | None = None,
+        now: datetime | None = None,
     ) -> "Conversation":
         """Start afresh.
 
@@ -166,8 +169,10 @@ class PluginTester:
                earlier conversations from this tester left there
         home   the entities in the stand-in home and their states, for example
                {"light.desk": "on", "sensor.temp": ("21.5", {"unit": "C"})}
+        now    what `jarvis.now()` returns; by default noon on 1 January 2030.
+               Change it later with `talk.now = ...`
         """
-        return Conversation(self, seed, store, home)
+        return Conversation(self, seed, store, home, now)
 
     def matches(self, text: str) -> bool:
         """Whether `text` would start this plugin."""
@@ -182,7 +187,16 @@ class Conversation:
     or unasked, up to the moment it listens for an answer or goes quiet.
     """
 
-    def __init__(self, tester: PluginTester, seed: int, store: dict[str, Any] | None, home: dict[str, Any] | None) -> None:
+    def __init__(
+        self,
+        tester: PluginTester,
+        seed: int,
+        store: dict[str, Any] | None,
+        home: dict[str, Any] | None,
+        now: datetime | None = None,
+    ) -> None:
+        self.now = now or datetime(2030, 1, 1, 12, 0, 0)
+        self._failures = 0
         self._loop = asyncio.new_event_loop()
         _open.add(self)
         self.home = FakeHome(home)
@@ -194,6 +208,7 @@ class Conversation:
             rng_factory=lambda: random.Random(seed),
             turn_seconds=5.0,
             sleep=_no_sleep,
+            now=lambda: self.now,
         )
         self.home.on_event = self._manager.dispatch_event
         self._name = tester.name
@@ -231,7 +246,6 @@ class Conversation:
         reply = self._loop.run_until_complete(self._manager.handle(request, self._session))
         if reply is None:
             raise AssertionError(f"{text!r} does not match any trigger of the plugin {self._name!r}")
-        self.failed = reply.handled_by.endswith("(failed)")
         return self._after(text, [reply.speech], mark, reply.continue_conversation)
 
     def event(self, event_type: str, data: dict[str, Any] | None = None) -> str:
@@ -250,11 +264,7 @@ class Conversation:
         mark = len(self.home.spoken)
 
         async def start() -> None:
-            from .plugin_manager import _Run
-            from .sdk import Job
-
-            run = _Run(self._manager, plugin, TEST_HUB, on_its_own=True)
-            self._manager._launch(run, plugin.on_schedule(run.jarvis, Job(name)))
+            self._manager.start_schedule(plugin, name)
 
         self._loop.run_until_complete(start())
         return self._after(f"[schedule {name}]", [], mark, False)
@@ -263,14 +273,28 @@ class Conversation:
         """Tell the scheduler what time it is, and return what the hub says ("" if nothing).
 
         Use it to test when a schedule fires. The first tick only starts the clock.
+        It also sets `talk.now`, so `jarvis.now()` agrees with it.
         """
+        self.now = now
         mark = len(self.home.spoken)
         self._loop.run_until_complete(self._manager.tick(now))
         return self._after(f"[tick {now:%H:%M:%S}]", [], mark, False)
 
+    def abandon(self) -> None:
+        """Walk away: the question the plugin asked is never answered.
+
+        On the hub this happens after five minutes of silence. The plugin's
+        function is ended where it waits, and its `finally` blocks run.
+        """
+        self._loop.run_until_complete(self._manager.drop_unanswered(everything=True))
+        self.home.pending_marker = None
+        self._after("[no answer]", [], len(self.home.spoken), False)
+
     def _after(self, said: str, replies: list[str], mark: int, reply_listens: bool) -> str:
         self._started = True
         self._loop.run_until_complete(self._manager.settle())
+        self.failed = self._manager.failures > self._failures
+        self._failures = self._manager.failures
         speech = " ".join(part for part in [*replies, *self.home.spoken[mark:]] if part)
         busy = any(run.task is not None and not run.task.done() for run in self._manager._background)
         self.listening = reply_listens or self.home.pending_marker is not None

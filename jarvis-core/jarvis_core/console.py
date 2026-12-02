@@ -29,7 +29,8 @@ CONSOLE_HUB = "assist_satellite.console"
 
 HELP = (
     "Type a request and press Enter. Commands: /plugins lists the plugins, /event NAME fires an event, "
-    "/schedule PLUGIN NAME runs a schedule, /new starts a new conversation, /quit leaves."
+    "/schedule PLUGIN NAME runs a schedule, /set ENTITY STATE sets a state in the pretend home, "
+    "/new starts a new conversation, /quit leaves."
 )
 
 
@@ -106,26 +107,28 @@ def show_plugins(plugins: PluginManager | None) -> None:
         print("  (no plugins)")
 
 
-async def _command(line: str, plugins: PluginManager | None) -> bool:
-    """Handle /event and /schedule. True if the line was one of them."""
+async def _command(line: str, plugins: PluginManager | None, home: "ConsoleHome | None") -> bool:
+    """Handle /event, /schedule and /set. True if the line was one of them."""
     words = line.split()
-    if plugins is None or words[0] not in ("/event", "/schedule"):
+    if plugins is None or words[0] not in ("/event", "/schedule", "/set"):
         return False
     if words[0] == "/event" and len(words) == 2:
-        if not await plugins.dispatch_event(words[1], {}):
-            print(f"  (no plugin listens for {words[1]})")
+        started = await plugins.dispatch_event(words[1], {})
+        names = [p.name for p in plugins.plugins if words[1] in p.permissions.listen]
+        print(f"  (ran on_event in: {', '.join(names)})" if started else f"  (no plugin listens for {words[1]})")
     elif words[0] == "/schedule" and len(words) == 3:
-        from .plugin_manager import _Run
-        from .sdk import Job
-
         plugin = next((p for p in plugins.plugins if p.name == words[1]), None)
         if plugin is None or plugin.on_schedule is None or words[2] not in [s.name for s in plugin.schedules]:
             print(f"  (the plugin {words[1]} has no schedule {words[2]})")
+        elif plugins.start_schedule(plugin, words[2]) is None:
+            print("  (that schedule's last run has not finished)")
         else:
-            run = _Run(plugins, plugin, CONSOLE_HUB, on_its_own=True)
-            plugins._launch(run, plugin.on_schedule(run.jarvis, Job(words[2])))
+            print(f"  (ran on_schedule in {words[1]})")
+    elif words[0] == "/set" and len(words) == 3 and home is not None:
+        home.states[words[1]] = State(words[1], words[2])
+        print(f"  ({words[1]} is now {words[2]})")
     else:
-        print("  usage: /event NAME   or   /schedule PLUGIN NAME")
+        print("  usage: /event NAME   or   /schedule PLUGIN NAME   or   /set ENTITY STATE")
     await plugins.settle()
     return True
 
@@ -161,7 +164,7 @@ async def run(router: Router, plugins: PluginManager | None = None, home: Consol
         if line == "/plugins":
             show_plugins(plugins)
             continue
-        if line.startswith("/") and await _command(line, plugins):
+        if line.startswith("/") and await _command(line, plugins, home):
             continue
 
         before = plugins.problems if plugins is not None else []

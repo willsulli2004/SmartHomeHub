@@ -16,7 +16,9 @@ import fnmatch
 import logging
 import random
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Protocol
 
 __all__ = [
@@ -307,13 +309,20 @@ class Jarvis:
         rng: random.Random,
         channel: _Channel,
         home: PluginHome,
+        clock: Callable[[], datetime] = datetime.now,
     ) -> None:
+        self._clock = clock
         self.name = name
         self.log = logging.getLogger(f"jarvis_core.plugin.{name}")
         self.random = rng
         self.store = store
         self.home = home
         self._channel = channel
+
+    def now(self) -> datetime:
+        """The date and time now, in the home's time zone. Use this, not the
+        datetime module's own clock, so that tests can set the time."""
+        return self._clock()
 
     async def say(self, text: str) -> None:
         """Say something. Several `say` calls in a row are spoken together, in order."""

@@ -39,5 +39,5 @@ def test_stop_at_the_question():
 def test_a_home_that_cannot_play_is_said():
     talk = PLUGIN.conversation()
     talk.home.unreachable = True
-    assert talk.say("test the sound") == "Here is the test tune."
+    assert talk.say("test the sound") == "Here is the test tune. I could not play the tune."
     assert talk.played == [] and talk.finished and not talk.failed

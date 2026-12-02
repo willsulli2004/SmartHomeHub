@@ -44,6 +44,7 @@ def build_plugins(settings: Settings, home=None) -> PluginManager:
         home=home,
         satellite=settings.satellite or None,
         ttl_seconds=settings.session_minutes * 60.0,
+        now=lambda: home_time(home),
     )
 
 

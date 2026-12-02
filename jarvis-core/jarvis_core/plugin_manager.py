@@ -114,6 +114,7 @@ class _Run:
             manager._rng_factory(),
             self,
             PluginHome(plugin.permissions, manager._home),
+            lambda: manager._now(),
         )
 
     def take_speech(self) -> str:
@@ -184,6 +185,9 @@ class _Run:
             raise HomeError("this needs a hub and a connection to Home Assistant, and one is missing")
         if self.turn is None or self.turn.done():
             raise RuntimeError("play() or wait() was called outside the plugin's own function")
+        # Check the home answers while still in the conversation: if it does not,
+        # this raises HomeError and the plugin can still say so in its reply.
+        await self.manager._home.state(self.satellite)
         self.reply = self.take_speech()
         self.on_its_own = True
         self.manager._background.add(self)
@@ -213,7 +217,11 @@ class PluginManager:
         clock: Callable[[], float] = time.monotonic,
         rng_factory: Callable[[], random.Random] = random.Random,
         sleep: Sleep = asyncio.sleep,
+        now: Callable[[], datetime] = datetime.now,
     ) -> None:
+        self._now = now
+        self.failures = 0  # plugin functions that ended in an error, for tests to look at
+        self._busy_schedules: set[tuple[str, str]] = set()
         self._plugins_dir = plugins_dir
         self._data_dir = data_dir
         self._home = home
@@ -359,6 +367,7 @@ class PluginManager:
         A schedule missed while the service was not running is skipped, not run late.
         """
         self.refresh()
+        await self.drop_unanswered()
         tasks = []
         seen = set()
         for plugin in self._plugins.values():
@@ -366,11 +375,41 @@ class PluginManager:
                 key = (plugin.name, schedule.name)
                 seen.add(key)
                 if plugin.on_schedule is not None and self._is_due(key, schedule, now):
-                    run = _Run(self, plugin, self._satellite, on_its_own=True)
-                    tasks.append(self._launch(run, plugin.on_schedule(run.jarvis, Job(schedule.name))))
+                    task = self.start_schedule(plugin, schedule.name)
+                    if task is not None:
+                        tasks.append(task)
         for key in [k for k in self._due if k not in seen]:
             del self._due[key]
         return tasks
+
+    def start_schedule(self, plugin: Plugin, name: str) -> asyncio.Task | None:
+        """Start a plugin's on_schedule now. None if that schedule's last run has not finished."""
+        key = (plugin.name, name)
+        if key in self._busy_schedules or plugin.on_schedule is None:
+            return None
+        self._busy_schedules.add(key)
+        run = _Run(self, plugin, self._satellite, on_its_own=True)
+        task = self._launch(run, plugin.on_schedule(run.jarvis, Job(name)))
+        task.add_done_callback(lambda _: self._busy_schedules.discard(key))
+        return task
+
+    async def drop_unanswered(self, *, everything: bool = False) -> None:
+        """End plugins whose question went unanswered for too long (or all that are waiting).
+
+        The plugin's function is cancelled where it waits, so its `finally` blocks run.
+        """
+        now = self._clock()
+        dropped: list[_Run] = []
+        for key in [k for k, run in self._runs.items() if everything or now - run.last_used > self._ttl]:
+            dropped.append(self._runs.pop(key))
+        for marker in [m for m, run in self._waiting.items() if everything or now - run.last_used > self._ttl]:
+            dropped.append(self._waiting.pop(marker))
+        tasks = [run.task for run in dropped if run.task is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for run in dropped:
+            self._save(run.plugin.name)
 
     def _is_due(self, key: tuple[str, str], schedule: Schedule, now: datetime) -> bool:
         if schedule.every is not None:
@@ -424,6 +463,7 @@ class PluginManager:
         except Exception as error:
             if not run.on_its_own:
                 raise  # the conversation turn reports it
+            self.failures += 1
             _LOGGER.error("Plugin %s failed", run.plugin.name, exc_info=error)
             try:
                 run.speech = [SORRY_FAILED]
@@ -477,6 +517,7 @@ class PluginManager:
             if isinstance(error, Stopped):
                 return Reply(speech or STOPPED, handled_by=by), False
             if error is not None or task.cancelled():
+                self.failures += 1
                 _LOGGER.error("Plugin %s failed", run.plugin.name, exc_info=error)
                 return Reply(SORRY_FAILED, handled_by=f"{by} (failed)"), False
             return Reply(speech or SAID_NOTHING, handled_by=by), False
@@ -488,6 +529,7 @@ class PluginManager:
                 return Reply(STOPPED, handled_by=by), False
             return Reply(run.reply, continue_conversation=True, handled_by=by), True
 
+        self.failures += 1
         _LOGGER.error("Plugin %s did not answer within %s seconds", run.plugin.name, self._turn_seconds)
         await self._cancel(run)
         return Reply(SORRY_SLOW, handled_by=f"{by} (failed)"), False

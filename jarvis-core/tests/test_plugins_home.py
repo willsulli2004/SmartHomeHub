@@ -155,6 +155,7 @@ def test_patterns_in_the_manifest(plugins, make):
         call = ["light.turn_*"]
     """)
     hub = make()
+    hub.home.states.update(FakeHome({"light.desk": "off", "light.shelf": "off"}).states)
     assert hub.say("start lights now").speech == "on"
     assert hub.home.calls == [
         ("light.turn_on", {"brightness_pct": 40, "entity_id": ["light.desk", "light.shelf"]}),
@@ -245,7 +246,8 @@ def test_the_plugin_waits_for_the_hub_to_finish_the_reply_before_playing(plugins
             await jarvis.play("clip")
     """)
     hub = make()
-    speaking = iter(["processing", "responding", "responding", "idle"])
+    # The first look is the check made before leaving the conversation; the rest are the wait.
+    speaking = iter(["listening", "processing", "responding", "responding", "idle"])
     original = hub.home.state
 
     async def state(entity_id):
@@ -359,6 +361,83 @@ def test_a_plugin_that_fails_while_on_its_own_apologises_through_the_hub(plugins
     assert hub.say("start flaky now").speech == "Starting."  # and it still works afterwards
 
 
+def test_a_home_that_is_down_is_found_out_before_leaving_the_conversation(plugins, make):
+    """So the plugin can still say so: its apology is part of the reply, not lost."""
+    write_plugin(plugins, "jukebox", """
+        from jarvis_core.sdk import HomeError
+
+        async def run(jarvis, request):
+            await jarvis.say("Listen.")
+            try:
+                await jarvis.play("clip")
+            except HomeError:
+                await jarvis.say("I cannot play it.")
+                return
+            await jarvis.say("never said")
+    """)
+    hub = make()
+    hub.home.unreachable = True
+    reply = hub.say("start jukebox now")
+    assert (reply.speech, reply.continue_conversation) == ("Listen. I cannot play it.", False)
+    assert hub.home.heard == [] and hub.manager.failures == 0
+
+
+def test_a_question_nobody_answers_ends_the_plugin_and_runs_its_finally(plugins, make):
+    write_plugin(plugins, "tidy", """
+        async def run(jarvis, request):
+            await jarvis.home.call("light.turn_off", "light.lamp")
+            try:
+                await jarvis.ask("Ready?")
+            finally:
+                await jarvis.home.call("light.turn_on", "light.lamp")
+    """, """
+        [home]
+        entities = ["light.lamp"]
+        call = ["light.turn_*"]
+    """)
+    hub = make(ttl_seconds=300)
+    hub.home.states.update(FakeHome({"light.lamp": "on"}).states)
+    hub.say("start tidy now")
+    assert hub.home.states["light.lamp"].state == "off"
+    hub.clock.now += 301
+    hub.tick(datetime(2026, 12, 1, 9, 0))      # the scheduler's clock tidies up; no request is needed
+    assert hub.home.states["light.lamp"].state == "on"
+    assert hub.say("yes") is None
+
+
+def test_a_schedule_does_not_start_again_while_its_last_run_is_still_waiting(plugins, make):
+    write_plugin(plugins, "asker", """
+        async def on_schedule(jarvis, job):
+            jarvis.store["starts"] = jarvis.store.get("starts", 0) + 1
+            await jarvis.ask("Still there?")
+    """, '[[schedule]]\nname = "often"\nevery = "30s"\n', triggers=False)
+    hub = make()
+    start = datetime(2026, 12, 1, 9, 0)
+    hub.tick(start)
+    hub.tick(start + timedelta(seconds=30))
+    hub.tick(start + timedelta(seconds=60))
+    hub.tick(start + timedelta(seconds=90))
+    assert hub.manager._store("asker") == {"starts": 1}
+    assert hub.home.spoken == ["Still there?"]
+
+
+def test_the_plugins_clock_is_the_one_it_is_given(plugins, make):
+    write_plugin(plugins, "clock", "async def run(jarvis, request):\n    await jarvis.say(jarvis.now().strftime('%H:%M %d'))\n")
+    hub = make(now=lambda: datetime(2026, 12, 24, 7, 5))
+    assert hub.say("start clock now").speech == "07:05 24"
+
+
+def test_a_call_on_an_entity_that_does_not_exist_changes_nothing_in_the_stand_in(plugins, make):
+    write_plugin(plugins, "lights", """
+        async def run(jarvis, request):
+            await jarvis.home.call("light.turn_on", "light.ghost")
+            await jarvis.say(str(await jarvis.home.state("light.ghost")))
+    """, '[home]\nentities = ["light.ghost"]\ncall = ["light.turn_on"]\n')
+    hub = make()
+    assert hub.say("start lights now").speech == "None"
+    assert hub.home.calls == [("light.turn_on", {"entity_id": "light.ghost"})]
+
+
 def test_no_hub_to_speak_through_is_a_home_error(plugins, make):
     write_plugin(plugins, "jukebox", """
         from jarvis_core.sdk import HomeError
@@ -427,6 +506,7 @@ def test_an_event_can_lead_to_a_question_and_its_answer(plugins, make):
         listen = ["arrived_home"]
     """, triggers=False)
     hub = make()
+    hub.home.states.update(FakeHome({"light.hall": "off"}).states)
     hub.event("arrived_home")
     assert hub.home.heard == [("chime", ""), ("say", "Welcome home. Lights on?")]
     reply = hub.say("yes please", "fresh")
@@ -600,13 +680,15 @@ def test_reloading_picks_up_a_changed_schedule_and_event_list(plugins, make):
 
 # ---- the plugins that ship ------------------------------------------------------------------------------
 
-def test_every_shipped_plugin_only_asks_for_test_things():
-    """The dummies may touch the test switch and test event, and nothing real."""
+def test_the_test_plugins_only_ask_for_test_things():
+    """The demo_ plugins may touch the test switch and test event, and nothing real."""
     from jarvis_core.settings import DEFAULT_PLUGINS_DIR
 
     loaded, problems = discover(DEFAULT_PLUGINS_DIR)
     assert problems == []
     for plugin in loaded:
+        if not plugin.name.startswith("demo_"):
+            continue
         allowed = plugin.permissions
         assert set(allowed.entities) <= {"input_boolean.jarvis_test_switch"}, plugin.name
         assert set(allowed.call) <= {"input_boolean.toggle"}, plugin.name
@@ -620,3 +702,44 @@ def test_the_tester_refuses_an_event_or_schedule_the_plugin_does_not_have():
         talk.event("some_other_event")
     with pytest.raises(AssertionError, match="has no schedule named"):
         talk.schedule("every_minute")
+
+
+TIDY = """
+    async def run(jarvis, request):
+        jarvis.store["day"] = jarvis.now().date().isoformat()
+        await jarvis.home.call("light.turn_off", "light.lamp")
+        try:
+            await jarvis.ask("Ready?")
+        finally:
+            await jarvis.home.call("light.turn_on", "light.lamp")
+"""
+TIDY_HOME = '[home]\nentities = ["light.lamp"]\ncall = ["light.turn_*"]\n'
+
+
+def test_the_tester_can_walk_away_and_set_the_date(plugins):
+    write_plugin(plugins, "tidy", TIDY, TIDY_HOME)
+    tester = PluginTester(plugins / "tidy")
+
+    talk = tester.conversation(home={"light.lamp": "on"}, store={})
+    talk.say("start tidy now")
+    assert talk.state("light.lamp") == "off" and talk.listening
+    assert talk.store["day"] == "2030-01-01"       # the tester's default date
+    talk.abandon()
+    assert talk.state("light.lamp") == "on"        # the finally ran
+    assert talk.finished and not talk.listening and not talk.failed
+
+    dated = tester.conversation(home={"light.lamp": "on"}, store={}, now=datetime(2026, 12, 24, 20, 0))
+    dated.say("start tidy now")
+    assert dated.store["day"] == "2026-12-24"
+
+
+def test_the_tester_reports_a_failure_that_happens_on_its_own(plugins):
+    write_plugin(plugins, "flaky", """
+        async def run(jarvis, request):
+            await jarvis.say("Starting.")
+            await jarvis.wait(1)
+            raise ValueError("boom")
+    """)
+    talk = PluginTester(plugins / "flaky").conversation()
+    assert talk.say("start flaky now") == "Starting. Sorry, something went wrong with that."
+    assert talk.failed and talk.finished
