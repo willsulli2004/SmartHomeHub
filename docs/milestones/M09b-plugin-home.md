@@ -1,5 +1,5 @@
 # M09b — Plugin SDK: the home
-Status: in review   Branch: `milestone/M09b-plugin-home`   PR: (added when the PR is opened)
+Status: in review   Branch: `milestone/M09b-plugin-home`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/17
 
 ## Goal
 Plugins can reach the home: read and change things in Home Assistant, play sound on the hub, speak
