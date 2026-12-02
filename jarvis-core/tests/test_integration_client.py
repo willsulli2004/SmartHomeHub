@@ -122,3 +122,28 @@ def test_the_integration_files_are_complete_and_consistent():
     flow = (INTEGRATION / "config_flow.py").read_text(encoding="utf-8")
     for key in strings["config"]["error"]:
         assert f'"{key}"' in flow, key
+
+
+def test_the_hub_and_the_marker_are_passed_through_to_the_service():
+    """The integration says which hub spoke and forwards Home Assistant's note; both reach the handlers."""
+    seen = []
+
+    class Recorder:
+        name = "recorder"
+
+        def matches(self, request):
+            seen.append((request.satellite_id, request.extra_system_prompt, request.device_id))
+            return False
+
+    async def go():
+        router = Router([Recorder()], RecordingAgent(), SessionStore())
+        async with TestServer(build_app(router, TOKEN)) as server, aiohttp.ClientSession() as session:
+            client = ha_client.JarvisCoreClient(session, str(server.make_url("")), TOKEN)
+            await client.converse(
+                text="hello", conversation_id="c", language="en", device_id="dev1", stage="first", timeout=5,
+                satellite_id="assist_satellite.kitchen", extra_system_prompt="jarvis-core-plugin:abc",
+            )
+            await client.converse(text="hello", conversation_id="c", language="en", device_id=None, stage="first", timeout=5)
+
+    asyncio.run(go())
+    assert seen == [("assist_satellite.kitchen", "jarvis-core-plugin:abc", "dev1"), (None, None, None)]

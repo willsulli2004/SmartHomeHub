@@ -14,6 +14,11 @@ class Request:
     conversation_id: str          # the same for every turn of one conversation
     language: str = "en"
     device_id: str | None = None  # the satellite it came from, if any
+    # The satellite's entity in Home Assistant, used to speak through it later.
+    satellite_id: str | None = None
+    # Passed along by Home Assistant when the hub started this conversation
+    # itself. A plugin that had the hub ask a question puts a marker here.
+    extra_system_prompt: str | None = None
 
 
 @dataclass(frozen=True)

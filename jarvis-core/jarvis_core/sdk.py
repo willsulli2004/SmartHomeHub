@@ -1,7 +1,9 @@
 """What a plugin is given to work with.
 
-A plugin's `run(jarvis, request)` receives a Jarvis object and a PluginRequest.
-Everything a plugin may do goes through those two; a plugin imports nothing
+A plugin's functions each receive a Jarvis object: `run(jarvis, request)` when
+its trigger phrase is heard, `on_event(jarvis, event)` when an event it listens
+for fires, and `on_schedule(jarvis, job)` when one of its schedules is due.
+Everything a plugin may do goes through that object; a plugin imports nothing
 else from jarvis_core except the names in this file.
 
 The full guide is docs/plugin-guide.md.
@@ -9,17 +11,22 @@ The full guide is docs/plugin-guide.md.
 
 from __future__ import annotations
 
-import asyncio
 import difflib
+import fnmatch
 import logging
 import random
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 __all__ = [
+    "Event",
+    "HomeError",
     "Jarvis",
+    "Job",
+    "NotAllowed",
     "PluginRequest",
+    "State",
     "Stopped",
     "best_choice",
     "number_words",
@@ -36,6 +43,18 @@ class Stopped(Exception):
     """
 
 
+class HomeError(Exception):
+    """Home Assistant could not be reached, refused, or failed to do what was asked.
+
+    Also raised when a plugin needs the hub's speaker outside a conversation
+    and no hub is configured.
+    """
+
+
+class NotAllowed(HomeError):
+    """The plugin tried something its plugin.toml does not list under [home]."""
+
+
 @dataclass(frozen=True)
 class PluginRequest:
     """What the user said to start the plugin."""
@@ -46,6 +65,48 @@ class PluginRequest:
     language: str = "en"
     # The satellite it came from, if any.
     device_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Event:
+    """An event from Home Assistant that the plugin listens for."""
+
+    type: str
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Job:
+    """One of the plugin's schedules, now due."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class State:
+    """What Home Assistant knows about one entity."""
+
+    entity_id: str
+    state: str
+    attributes: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_on(self) -> bool:
+        return self.state == "on"
+
+
+@dataclass(frozen=True)
+class Permissions:
+    """What a plugin's manifest lets it do in the home. Patterns may use * and ?."""
+
+    entities: tuple[str, ...] = ()  # entities it may read and act on
+    call: tuple[str, ...] = ()      # services it may call, as "domain.service"
+    fire: tuple[str, ...] = ()      # events it may fire
+    listen: tuple[str, ...] = ()    # events that start its on_event
+
+    @staticmethod
+    def allows(patterns: tuple[str, ...], name: str) -> bool:
+        return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
 
 
 # ---- understanding short answers -------------------------------------------------
@@ -151,45 +212,139 @@ def best_choice(text: str, choices: list[str]) -> str | None:
 # ---- the object a plugin talks through --------------------------------------------
 
 
+class _Channel(Protocol):
+    """How a Jarvis object reaches the hub. Implemented by the plugin manager."""
+
+    def say(self, text: str) -> None: ...
+    async def ask(self) -> str: ...
+    async def play(self, media: str) -> None: ...
+    async def wait(self, seconds: float) -> None: ...
+
+
+class _Backend(Protocol):
+    """How a PluginHome reaches Home Assistant. Implemented by home.py and the test fake."""
+
+    async def call(self, domain: str, service: str, data: dict[str, Any], *, timeout: float = 30.0) -> None: ...
+    async def state(self, entity_id: str) -> State | None: ...
+    async def fire(self, event_type: str, data: dict[str, Any]) -> None: ...
+
+
+class PluginHome:
+    """A plugin's view of the home: `jarvis.home`.
+
+    Only what the plugin's manifest lists under [home] is allowed; anything
+    else raises NotAllowed. If Home Assistant cannot be reached, or refuses,
+    HomeError is raised.
+    """
+
+    def __init__(self, permissions: Permissions, backend: _Backend | None) -> None:
+        self._permissions = permissions
+        self._backend = backend
+
+    def _need_backend(self) -> _Backend:
+        if self._backend is None:
+            raise HomeError("Jarvis Core is not connected to Home Assistant")
+        return self._backend
+
+    def _check_entities(self, entity_ids: list[str]) -> None:
+        for entity_id in entity_ids:
+            if not Permissions.allows(self._permissions.entities, entity_id):
+                raise NotAllowed(f"plugin.toml does not list the entity {entity_id!r} under [home] entities")
+
+    async def call(self, service: str, entity_id: str | list[str] | None = None, **data: Any) -> None:
+        """Call a Home Assistant service, for example
+
+            await jarvis.home.call("light.turn_on", "light.desk", brightness_pct=40)
+
+        `service` is "domain.service". `entity_id` is one entity or a list.
+        Extra keyword arguments are the service's own options.
+        """
+        domain, _, name = service.partition(".")
+        if not domain or not name:
+            raise ValueError(f"a service is written 'domain.service', not {service!r}")
+        if not Permissions.allows(self._permissions.call, service):
+            raise NotAllowed(f"plugin.toml does not list the service {service!r} under [home] call")
+        if entity_id is not None:
+            ids = [entity_id] if isinstance(entity_id, str) else list(entity_id)
+            self._check_entities(ids)
+            data = {**data, "entity_id": ids if len(ids) != 1 else ids[0]}
+        await self._need_backend().call(domain, name, dict(data))
+
+    async def state(self, entity_id: str) -> State | None:
+        """What Home Assistant knows about an entity, or None if there is no such entity."""
+        self._check_entities([entity_id])
+        return await self._need_backend().state(entity_id)
+
+    async def is_on(self, entity_id: str) -> bool:
+        """True if the entity exists and its state is "on"."""
+        state = await self.state(entity_id)
+        return state is not None and state.is_on
+
+    async def fire(self, event_type: str, data: dict[str, Any] | None = None) -> None:
+        """Fire a Home Assistant event, for other plugins and automations to react to."""
+        if not Permissions.allows(self._permissions.fire, event_type):
+            raise NotAllowed(f"plugin.toml does not list the event {event_type!r} under [home] fire")
+        await self._need_backend().fire(event_type, dict(data or {}))
+
+
 class Jarvis:
-    """A plugin's handle on the hub for one conversation.
+    """A plugin's handle on the hub.
 
     Attributes a plugin may use:
         name    the plugin's name
         log     a logger; never log what the user said
         random  a random.Random. Use it instead of the random module, so tests
                 can fix the outcome
-        store   a dict that is saved to disk after every turn and survives
-                restarts. JSON types only: str, int, float, bool, None, list, dict
+        store   a dict that is saved to disk and survives restarts. JSON types
+                only: str, int, float, bool, None, list, dict
+        home    the home: services, states and events (see PluginHome)
     """
 
-    def __init__(self, name: str, store: dict[str, Any], rng: random.Random) -> None:
+    def __init__(
+        self,
+        name: str,
+        store: dict[str, Any],
+        rng: random.Random,
+        channel: _Channel,
+        home: PluginHome,
+    ) -> None:
         self.name = name
         self.log = logging.getLogger(f"jarvis_core.plugin.{name}")
         self.random = rng
         self.store = store
-        # Managed by the plugin manager; not for plugins.
-        self._speech: list[str] = []
-        self._turn: asyncio.Future[bool] | None = None
-        self._answer: asyncio.Future[str] | None = None
+        self.home = home
+        self._channel = channel
 
     async def say(self, text: str) -> None:
-        """Say something. Several `say` calls in one turn are spoken together, in order."""
+        """Say something. Several `say` calls in a row are spoken together, in order."""
         text = str(text).strip()
         if text:
-            self._speech.append(text)
+            self._channel.say(text)
 
     async def ask(self, text: str) -> str:
-        """Say `text`, keep the microphone open, and return what the user says next.
+        """Say `text`, open the microphone, and return what the user says next.
 
         Raises Stopped if the user says "stop", "cancel" or similar.
         """
         await self.say(text)
-        if self._turn is None or self._turn.done():
-            raise RuntimeError("ask() was called outside the plugin's own run()")
-        self._answer = asyncio.get_running_loop().create_future()
-        self._turn.set_result(True)
-        return await self._answer
+        return await self._channel.ask()
+
+    async def play(self, media: str) -> None:
+        """Play a sound or music clip on the hub, and return when it has finished.
+
+        `media` is a Home Assistant media id, for example
+        "media-source://media_source/local/tune.wav", or a URL the hub can reach.
+        Anything said before it is spoken first.
+        """
+        await self._channel.play(str(media))
+
+    async def wait(self, seconds: float) -> None:
+        """Do nothing for a while (up to an hour), then carry on.
+
+        Anything said before it is spoken first. Afterwards the plugin is no
+        longer in a conversation: what it says next is spoken by the hub unasked.
+        """
+        await self._channel.wait(float(seconds))
 
     async def ask_number(
         self,

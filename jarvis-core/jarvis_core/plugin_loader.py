@@ -1,8 +1,8 @@
 """Finds plugins on disk and checks they are fit to load.
 
-A plugin is a folder holding `plugin.toml` (what it is and what starts it) and
-`plugin.py` (what it does). A plugin that fails any check here is left out and
-the reason recorded; the others load normally.
+A plugin is a folder holding `plugin.toml` (what it is, what starts it and what
+it may touch in the home) and `plugin.py` (what it does). A plugin that fails
+any check here is left out and the reason recorded; the others load normally.
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from hassil import Intents, recognize
+
+from .sdk import Permissions
 
 MANIFEST = "plugin.toml"
 CODE = "plugin.py"
@@ -45,14 +47,34 @@ class PluginError(Exception):
     """A plugin cannot be loaded. The message says why, in words for its author."""
 
 
+Entry = Callable[[Any, Any], Awaitable[None]]
+
+# The shortest a repeating schedule may be. Anything quicker is a loop, not a schedule.
+MIN_EVERY_SECONDS = 30.0
+_EVERY_UNITS = {"s": 1.0, "m": 60.0, "h": 3600.0}
+
+
+@dataclass(frozen=True)
+class Schedule:
+    """When a plugin's on_schedule runs: daily at a time, or every so often."""
+
+    name: str
+    at: tuple[int, int] | None = None  # (hour, minute), local time
+    every: float | None = None         # seconds
+
+
 @dataclass(frozen=True)
 class Plugin:
     name: str
     description: str
     version: str
     triggers: tuple[str, ...]
-    run: Callable[[Any, Any], Awaitable[None]]
     folder: Path
+    run: Entry | None = None          # started by a trigger phrase
+    on_event: Entry | None = None     # started by an event listed under [home] listen
+    on_schedule: Entry | None = None  # started by a [[schedule]]
+    permissions: Permissions = Permissions()
+    schedules: tuple[Schedule, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -113,6 +135,78 @@ def check_triggers(name: str, triggers: Any) -> tuple[str, ...]:
     return cleaned
 
 
+def check_home(home: Any) -> Permissions:
+    """The [home] table: what the plugin may read, call, fire and listen for."""
+    if home is None:
+        return Permissions()
+    if not isinstance(home, dict):
+        raise PluginError("`[home]` must be a table")
+    unknown = set(home) - {"entities", "call", "fire", "listen"}
+    if unknown:
+        raise PluginError(f"`[home]` has an unknown key: {sorted(unknown)[0]!r}")
+    lists: dict[str, tuple[str, ...]] = {}
+    for key in ("entities", "call", "fire", "listen"):
+        value = home.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
+            raise PluginError(f"`[home] {key}` must be a list of names")
+        lists[key] = tuple(item.strip() for item in value)
+    for service in lists["call"]:
+        if "." not in service:
+            raise PluginError(f"`[home] call` entries are written 'domain.service'; {service!r} is not")
+    for entity in lists["entities"]:
+        if "." not in entity:
+            raise PluginError(f"`[home] entities` entries are written 'domain.name'; {entity!r} is not")
+    for event in lists["listen"]:
+        if any(char in event for char in "*?[]"):
+            raise PluginError(f"`[home] listen` needs exact event names; {event!r} has a wildcard")
+    return Permissions(**lists)
+
+
+def check_schedules(schedules: Any) -> tuple[Schedule, ...]:
+    """The [[schedule]] tables."""
+    if schedules is None:
+        return ()
+    if not isinstance(schedules, list) or not all(isinstance(item, dict) for item in schedules):
+        raise PluginError("schedules are written as `[[schedule]]` tables")
+    found: list[Schedule] = []
+    for item in schedules:
+        name = item.get("name")
+        if not isinstance(name, str) or not NAME_PATTERN.match(name):
+            raise PluginError("each `[[schedule]]` needs a `name` of lower-case letters, digits and underscores")
+        if any(existing.name == name for existing in found):
+            raise PluginError(f"two schedules are both named {name!r}")
+        at, every = item.get("at"), item.get("every")
+        if (at is None) == (every is None):
+            raise PluginError(f"the schedule {name!r} needs exactly one of `at` or `every`")
+        if at is not None:
+            match = re.fullmatch(r"(\d{1,2}):(\d{2})", at) if isinstance(at, str) else None
+            if match is None or int(match[1]) > 23 or int(match[2]) > 59:
+                raise PluginError(f"the schedule {name!r}: `at` is a 24-hour time like \"07:30\"")
+            found.append(Schedule(name=name, at=(int(match[1]), int(match[2]))))
+        else:
+            match = re.fullmatch(r"(\d+)\s*([smh])", every) if isinstance(every, str) else None
+            if match is None:
+                raise PluginError(f"the schedule {name!r}: `every` is a number and a unit, like \"90s\", \"15m\" or \"2h\"")
+            seconds = int(match[1]) * _EVERY_UNITS[match[2]]
+            if seconds < MIN_EVERY_SECONDS:
+                raise PluginError(f"the schedule {name!r}: `every` must be at least 30 seconds")
+            found.append(Schedule(name=name, every=seconds))
+    return tuple(found)
+
+
+def check_entry(module: Any, name: str) -> Entry | None:
+    """A plugin function, checked: None if the plugin does not define it."""
+    function = getattr(module, name, None)
+    if function is None:
+        return None
+    if not inspect.iscoroutinefunction(function):
+        raise PluginError(f"`{name}` must be defined with `async def`")
+    if len(inspect.signature(function).parameters) != 2:
+        second = {"run": "request", "on_event": "event", "on_schedule": "job"}[name]
+        raise PluginError(f"`{name}` must take exactly two arguments: `async def {name}(jarvis, {second})`")
+    return function
+
+
 def read_manifest(folder: Path) -> dict[str, Any]:
     path = folder / MANIFEST
     if not path.is_file():
@@ -142,7 +236,9 @@ def load_plugin(folder: Path, module_suffix: str = "") -> Plugin | None:
     if not isinstance(description, str) or not description.strip():
         raise PluginError("`description` is missing: one sentence saying what the plugin does")
     version = str(manifest.get("version", "0.1.0"))
-    triggers = check_triggers(name, manifest.get("triggers"))
+    triggers = check_triggers(name, manifest["triggers"]) if "triggers" in manifest else ()
+    permissions = check_home(manifest.get("home"))
+    schedules = check_schedules(manifest.get("schedule"))
 
     code = folder / CODE
     if not code.is_file():
@@ -159,15 +255,38 @@ def load_plugin(folder: Path, module_suffix: str = "") -> Plugin | None:
         sys.modules.pop(module_name, None)
         raise PluginError(f"{CODE} failed while loading: {type(error).__name__}: {error}") from error
 
-    run = getattr(module, "run", None)
-    if run is None:
-        raise PluginError(f"{CODE} has no `run` function")
-    if not inspect.iscoroutinefunction(run):
-        raise PluginError("`run` must be defined with `async def`")
-    if len(inspect.signature(run).parameters) != 2:
-        raise PluginError("`run` must take exactly two arguments: `async def run(jarvis, request)`")
+    run = check_entry(module, "run")
+    on_event = check_entry(module, "on_event")
+    on_schedule = check_entry(module, "on_schedule")
 
-    return Plugin(name, description.strip(), version, triggers, run, folder)
+    # Each way of starting needs both halves: the manifest entry and the function.
+    if run is None and on_event is None and on_schedule is None:
+        raise PluginError(f"{CODE} has no `run`, `on_event` or `on_schedule` function")
+    if triggers and run is None:
+        raise PluginError(f"plugin.toml has `triggers` but {CODE} has no `run` function")
+    if run is not None and not triggers:
+        raise PluginError(f"{CODE} has a `run` function but plugin.toml has no `triggers` to start it")
+    if permissions.listen and on_event is None:
+        raise PluginError(f"plugin.toml listens for events but {CODE} has no `on_event` function")
+    if on_event is not None and not permissions.listen:
+        raise PluginError(f"{CODE} has `on_event` but plugin.toml lists no events under `[home] listen`")
+    if schedules and on_schedule is None:
+        raise PluginError(f"plugin.toml has a schedule but {CODE} has no `on_schedule` function")
+    if on_schedule is not None and not schedules:
+        raise PluginError(f"{CODE} has `on_schedule` but plugin.toml has no `[[schedule]]`")
+
+    return Plugin(
+        name=name,
+        description=description.strip(),
+        version=version,
+        triggers=triggers,
+        folder=folder,
+        run=run,
+        on_event=on_event,
+        on_schedule=on_schedule,
+        permissions=permissions,
+        schedules=schedules,
+    )
 
 
 def fingerprint(plugins_dir: Path) -> tuple:

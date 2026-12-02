@@ -1,0 +1,12 @@
+# A dummy plugin for testing the platform: reading and changing the home.
+name = "demo_home"
+description = "Test plugin: reads and flips the Jarvis test switch, and tries something it is not allowed to do."
+version = "0.1.0"
+triggers = [
+    "test [the] switch",
+    "test [the|a] forbidden call",
+]
+
+[home]
+entities = ["input_boolean.jarvis_test_switch"]
+call = ["input_boolean.toggle"]

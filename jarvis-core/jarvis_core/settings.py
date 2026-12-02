@@ -45,6 +45,9 @@ class Settings:
     session_minutes: float  # how long an unfinished conversation is remembered
     plugins_dir: Path     # the folder of plugins
     data_dir: Path        # where each plugin's saved data is kept
+    ha_url: str           # Home Assistant's address; empty means no link to the home
+    ha_token: str         # a long-lived access token for it
+    satellite: str        # the hub that speaks when nobody spoke to it first
 
     @classmethod
     def from_env(cls, *, need_token: bool = True) -> "Settings":
@@ -61,4 +64,7 @@ class Settings:
             session_minutes=float(os.environ.get("JARVIS_SESSION_MINUTES", "5")),
             plugins_dir=Path(os.environ.get("JARVIS_PLUGINS_DIR") or DEFAULT_PLUGINS_DIR),
             data_dir=Path(os.environ.get("JARVIS_DATA_DIR") or "data"),
+            ha_url=os.environ.get("HA_URL", "").strip(),
+            ha_token=os.environ.get("HA_TOKEN", "").strip(),
+            satellite=os.environ.get("JARVIS_SATELLITE", "").strip(),
         )
