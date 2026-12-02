@@ -1,5 +1,5 @@
 # M08 — Jarvis Core
-Status: in review   Branch: `milestone/M08-jarvis-core`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/15
+Status: merged   Branch: `milestone/M08-jarvis-core`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/15
 
 ## Goal
 The hub's own conversation agent. Every request goes to Jarvis Core first, and it decides who answers:

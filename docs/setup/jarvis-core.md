@@ -75,13 +75,14 @@ container's ID.
 3. Put the service where the systemd unit expects it, with its own Python environment:
 
    ```bash
-   mkdir -p /opt/jarvis-core && cp -r /opt/SmartHomeHub/jarvis-core/jarvis_core /opt/jarvis-core/
+   mkdir -p /opt/jarvis-core && cp -r /opt/SmartHomeHub/jarvis-core/jarvis_core /opt/SmartHomeHub/jarvis-core/plugins /opt/jarvis-core/
    ```
 
-   Check it landed. This must list `__main__.py`, `router.py`, a `prompts` folder and the rest:
+   Check it landed. The first must list `__main__.py`, `router.py`, a `prompts` folder and the
+   rest; the second must list the plugin folders:
 
    ```bash
-   ls /opt/jarvis-core/jarvis_core
+   ls /opt/jarvis-core/jarvis_core /opt/jarvis-core/plugins
    ```
    ```bash
    python3 -m venv /opt/jarvis-core/venv && /opt/jarvis-core/venv/bin/pip install -r /opt/SmartHomeHub/jarvis-core/requirements.txt
@@ -145,9 +146,35 @@ systemctl status jarvis-core --no-pager
 | See what it is doing | `journalctl -u jarvis-core -n 50 --no-pager` |
 | Restart it | `systemctl restart jarvis-core` |
 | Change a setting | `nano /etc/jarvis-core.env`, then restart it |
-| Update it | `git -C /opt/SmartHomeHub pull && cp -r /opt/SmartHomeHub/jarvis-core/jarvis_core /opt/jarvis-core/ && /opt/jarvis-core/venv/bin/pip install -r /opt/SmartHomeHub/jarvis-core/requirements.txt && systemctl restart jarvis-core` |
+| Update it | the three commands under "Updating" below |
+| List the plugins | `cd /opt/jarvis-core && JARVIS_PLUGINS_DIR=/opt/jarvis-core/plugins venv/bin/python -m jarvis_core --env-file /dev/null plugins` |
 
 The log has one line per request saying who answered. It never contains what was said.
+
+### Updating
+Run these in the container after a pull request is merged (or after switching branch to test one).
+
+1. Get the new code:
+
+   ```bash
+   git -C /opt/SmartHomeHub pull
+   ```
+
+2. Replace the service's files and plugins, and install any new library. The old folders are
+   removed first so that a deleted file or plugin does not linger:
+
+   ```bash
+   rm -rf /opt/jarvis-core/jarvis_core /opt/jarvis-core/plugins && cp -r /opt/SmartHomeHub/jarvis-core/jarvis_core /opt/SmartHomeHub/jarvis-core/plugins /opt/jarvis-core/ && /opt/jarvis-core/venv/bin/pip install -r /opt/SmartHomeHub/jarvis-core/requirements.txt
+   ```
+
+3. Refresh the systemd unit and restart:
+
+   ```bash
+   cp /opt/SmartHomeHub/jarvis-core/deploy/jarvis-core.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart jarvis-core && systemctl status jarvis-core --no-pager
+   ```
+
+What plugins have saved (scores and the like) is in `/var/lib/jarvis-core` and is not touched by
+an update. Settings in `/etc/jarvis-core.env` are not touched either.
 
 ## Going back
 `systemctl disable --now jarvis-core` stops it. Home Assistant then answers commands, timers and

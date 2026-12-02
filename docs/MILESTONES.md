@@ -26,8 +26,9 @@ extras and M6's analytics before cutting alarms or the robot link.
 ### Phase B — Jarvis platform (after December 1st)
 | # | Milestone | Status |
 |---|---|---|
-| M8 | Jarvis Core | in review |
-| M9 | Plugin SDK | planned |
+| M8 | Jarvis Core | merged |
+| M9 | Plugin SDK: conversations | in review |
+| M9b | Plugin SDK: the home | planned |
 | M10 | Alarms become a plugin | planned |
 | M11 | Music and "guess the song" | planned |
 | M12 | Sports plugin | planned |
@@ -275,11 +276,26 @@ able to build automations and plugins. None of this is planned as milestones yet
   M9's follow-up questions are the mechanism.
 - **A safe way to add what it writes:** generated automations and plugins reviewed before they run.
 
-### M9 — Plugin SDK
-- **Format:** a plugin is a folder with a manifest and a Python file.
-- **SDK functions:** `say`, `ask`, `play_media`, HA service calls and state reads, scheduler, persistent
-  state, semantic events.
-- **Developer tools:** hot reload and a test harness, so plugins are easy to write in PyCharm.
+### M9 — Plugin SDK: conversations
+Split in two on December 1st, 2026 (Will's decision): this half needs nothing new on the live
+system, and each half is testable alone.
+- **Format:** a plugin is a folder with a manifest (`plugin.toml`) and a Python file (`plugin.py`).
+- **SDK functions:** `say`, `ask` and helpers for numbers, yes/no and choices; persistent state;
+  seeded chance for games.
+- **Developer tools:** hot reload, a test harness, a `plugins` check command, plugins in the console.
+- **Safety:** a plugin whose trigger would take over an everyday command is refused; "stop" always
+  ends a plugin; a plugin that crashes or hangs is cut off without affecting the rest.
+- **Plugins:** dummy test plugins only (Will's decision). Real plugins are games and other long
+  back-and-forth conversations, built later.
+- **Guide:** `docs/plugin-guide.md`, complete enough to hand to another agent to build plugins from.
+
+### M9b — Plugin SDK: the home
+- **Home Assistant link:** Jarvis Core gets Home Assistant's address and a long-lived access token
+  (in its settings file), so plugins can call a service and read a state.
+- **SDK functions:** `play_media` on the hub, speaking without being asked, a scheduler, and firing
+  and listening for semantic events such as `hub_alarm_started`.
+- **Plugins:** dummy test plugins for each of those. The guide grows to cover them.
+- **Privacy:** what a plugin reads about the home stays on the mini PC; nothing new goes to Claude.
 
 ### M10 — Alarms become a plugin
 - Move the M5 alarm logic onto the plugin platform without changing the MQTT contract. This proves the

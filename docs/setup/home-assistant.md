@@ -945,8 +945,8 @@ Typed in the Assist dialog with **Jewel** selected, with the Jarvis Core window 
 |---|---|---|
 | `turn on the desk lights` | the lights answer as before | `passed to Home Assistant` |
 | `why is the sky blue` | a one or two sentence answer | `passed to Home Assistant`, then `answered by claude` |
-| `test follow up` | "Pick a number between one and ten." | `answered by follow_up_test` |
-| `seven` (in the same dialog) | "You picked seven." | `answered by follow_up_test` |
+| `test follow up` | "Pick a number between one and ten." | `answered by plugin:demo_follow_up` |
+| `seven` (in the same dialog) | "You picked seven." | `answered by plugin:demo_follow_up` |
 
 ### 16.5 Changing how it answers
 
