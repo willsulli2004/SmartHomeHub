@@ -84,10 +84,17 @@ def number_words(number: int) -> str:
 
 
 def parse_number(text: str) -> int | None:
-    """The first whole number from 0 to 100 in `text`, as digits or words, or None.
+    """The first whole number in `text`, as digits or words, or None.
 
-    "seven", "7", "twenty one", "I'll say 42" and "a hundred" are understood.
+    Understood: digits of any size ("7", "I'll say 42", "250"), and words from
+    zero to one hundred ("seven", "twenty one", "a hundred"). When the answer
+    is a single word, the sound-alikes "to", "too", "for", "won", "ate" and "oh"
+    count as 2, 2, 4, 1, 8 and 0, because speech-to-text writes them that way.
+    A decimal ("2.5") or a negative ("minus one") is not a whole number: None.
     """
+    lowered = text.lower()
+    if re.search(r"\d[.,]\d", lowered) or re.search(r"(^|\s)(minus|negative)\s|-\s*\d", lowered):
+        return None
     words = _words(text)
     if "hundred" in words:
         return 100  # "a hundred", "one hundred": the "one" must not be read as 1
@@ -106,7 +113,8 @@ def parse_number(text: str) -> int | None:
 
 
 def parse_yes_no(text: str) -> bool | None:
-    """True for a yes, False for a no, None if it is neither or both."""
+    """True for a yes ("yes", "yeah", "sure", "okay", "please"...), False for a no
+    ("no", "nope", "not now"...), None if the answer holds neither or both."""
     words = set(_words(text))
     yes, no = bool(words & _YES), bool(words & _NO)
     if yes == no:
@@ -117,8 +125,11 @@ def parse_yes_no(text: str) -> bool | None:
 def best_choice(text: str, choices: list[str]) -> str | None:
     """Which of `choices` the user most likely said, or None.
 
-    A choice whose words all appear in the answer wins; otherwise a close
-    spelling is accepted, because speech-to-text mishears names.
+    Returns the choice exactly as written in `choices`. A choice whose words all
+    appear in the answer wins ("the hard one" -> "hard"); otherwise a close
+    spelling of the whole answer or of one word in it is accepted ("eazy" ->
+    "easy"), because speech-to-text mishears names. Short words need to be
+    nearly exact. None if nothing is close.
     """
     said = _words(text)
     said_text = " ".join(said)
@@ -191,8 +202,12 @@ class Jarvis:
     ) -> int | None:
         """Ask for a whole number, optionally between `low` and `high` inclusive.
 
-        Asks again up to `retries` times if the answer is not a number in range.
-        Returns None if it still was not understood.
+        Asks again up to `retries` times if the answer is not a number in range,
+        saying `reprompt` instead of `text`. The same reprompt is used whether
+        the answer was not a number or was out of range. By default it is "I
+        need a number from <low> to <high>." when both are given, otherwise "I
+        did not catch a number. Try again." Returns None if it still was not
+        understood.
         """
         if reprompt is None:
             if low is not None and high is not None:

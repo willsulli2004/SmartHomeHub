@@ -30,6 +30,12 @@ _LOGGER = logging.getLogger(__name__)
 STOP_PHRASES = {"stop", "cancel", "quit", "exit", "never mind", "nevermind", "stop it", "stop the game",
                 "end the game", "end game", "that's enough", "thats enough", "i'm done", "im done"}  # fmt: skip
 
+# Words people add out of politeness. They are ignored when deciding whether an
+# answer is a stop phrase, and around a trigger phrase that would otherwise not match.
+_POLITE_START = ("hey jarvis", "okay jarvis", "ok jarvis", "jarvis", "hey", "please", "can you", "could you",
+                 "will you", "would you", "okay", "ok")  # fmt: skip
+_POLITE_END = ("please", "jarvis", "for me", "thanks", "thank you")
+
 SAID_NOTHING = "Okay."
 STOPPED = "Okay, stopped."
 SORRY_FAILED = "Sorry, something went wrong with that."
@@ -38,6 +44,25 @@ SORRY_SLOW = "Sorry, that took too long."
 
 def _normal(text: str) -> str:
     return " ".join("".join(c for c in text.lower() if c.isalnum() or c in " '").split())
+
+
+def without_politeness(text: str) -> str:
+    """`text` in lower case without punctuation or polite words at either end."""
+    words = _normal(text)
+    changed = True
+    while changed:
+        changed = False
+        for start in _POLITE_START:
+            if words.startswith(start + " "):
+                words, changed = words[len(start) + 1 :], True
+        for end in _POLITE_END:
+            if words.endswith(" " + end):
+                words, changed = words[: -len(end) - 1], True
+    return words
+
+
+def is_stop(text: str) -> bool:
+    return _normal(text) in STOP_PHRASES or without_politeness(text) in STOP_PHRASES
 
 
 @dataclass
@@ -120,6 +145,11 @@ class PluginManager:
         if self._intents is None:
             return None
         result = recognize(text, self._intents)
+        if result is None:
+            # "Play the guessing game, please." Try again without the politeness.
+            trimmed = without_politeness(text)
+            if trimmed and trimmed != _normal(text):
+                result = recognize(trimmed, self._intents)
         if result is None or result.intent.name not in self._plugins:
             return None
         slots = {name: str(slot.value).strip() for name, slot in result.entities.items()}
@@ -182,7 +212,7 @@ class PluginManager:
         jarvis._turn = asyncio.get_running_loop().create_future()
         if answer is None or answer.done():
             return
-        if _normal(text) in STOP_PHRASES:
+        if is_stop(text):
             run.stop_sent = True
             answer.set_exception(Stopped())
         else:

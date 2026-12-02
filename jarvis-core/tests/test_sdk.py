@@ -13,7 +13,8 @@ from jarvis_core.sdk import best_choice, number_words, parse_number, parse_yes_n
      ("for", 4), ("too", 2), ("ten", 10), ("eleven", 11), ("0", 0), ("zero", 0), ("banana", None),
      ("one for the road", 1), ("go to bed", None), ("twenty one", 21), ("twenty-one", 21),
      ("forty", 40), ("ninety nine", 99), ("a hundred", 100), ("42", 42), ("I'll say 42.", 42),
-     ("", None), ("thirty to forty", 30)],
+     ("", None), ("thirty to forty", 30), ("2.5", None), ("minus one", None), ("-3", None),
+     ("250", 250), ("three or four", 3), ("I want to play", None), ("won", 1), ("ate", 8)],
 )  # fmt: skip
 def test_parse_number(said, number):
     assert parse_number(said) == number

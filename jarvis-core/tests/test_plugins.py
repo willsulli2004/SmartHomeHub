@@ -139,6 +139,19 @@ def test_several_says_are_spoken_together_and_silence_is_okay(plugins, make):
     assert hub.say("start silent now").speech == "Okay."
 
 
+def test_polite_words_around_a_trigger_do_not_block_it(plugins, make):
+    write_plugin(plugins, "greeter", "async def run(jarvis, request):\n    await jarvis.say(request.slots['who'])\n",
+                 triggers=["say hello to {who}"])
+    write_plugin(plugins, "two_questions")
+    hub = make()
+    assert hub.say("Please start two questions now.").speech == "First?"
+    assert hub.say("stop").speech == STOPPED
+    assert hub.say("Hey Jarvis, could you start two questions now please?", "d").speech == "First?"
+    # A phrase that matches as said is left exactly as said: "please" stays in the slot.
+    assert hub.say("say hello to Ada please", "e").speech == "Ada please"
+    assert hub.say("please", "f") is None
+
+
 def test_slots_reach_the_plugin(plugins, make):
     write_plugin(plugins, "greeter", """
         async def run(jarvis, request):
@@ -150,7 +163,11 @@ def test_slots_reach_the_plugin(plugins, make):
 
 # ---- stopping -----------------------------------------------------------------
 
-@pytest.mark.parametrize("word", ["stop", "Stop.", "cancel", "Never mind.", "QUIT"])
+@pytest.mark.parametrize(
+    "word",
+    ["stop", "Stop.", "cancel", "Never mind.", "QUIT", "Please stop.", "stop please", "Hey Jarvis, stop",
+     "okay stop it", "that's enough thanks"],
+)  # fmt: skip
 def test_a_stop_word_ends_any_plugin(plugins, make, word):
     write_plugin(plugins, "two_questions")
     hub = make()
