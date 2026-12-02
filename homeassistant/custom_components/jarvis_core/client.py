@@ -49,6 +49,8 @@ class JarvisCoreClient:
         device_id: str | None,
         stage: str,
         timeout: float,
+        satellite_id: str | None = None,
+        extra_system_prompt: str | None = None,
     ) -> CoreReply | None:
         """Ask Jarvis Core. None means "let Home Assistant's own commands try"."""
         body = await self._request(
@@ -59,6 +61,8 @@ class JarvisCoreClient:
                 "conversation_id": conversation_id,
                 "language": language,
                 "device_id": device_id,
+                "satellite_id": satellite_id,
+                "extra_system_prompt": extra_system_prompt,
                 "stage": stage,
             },
             timeout,
