@@ -110,6 +110,9 @@ Guidance beyond the rules:
 - **Think about how it is heard.** The recogniser writes what it hears: "follow up" may arrive as
   "followup", so the demo's trigger is `test [the] follow[ ]up`. Avoid rare words and names it will
   misspell.
+- **Apostrophes are part of a word.** `let's` in a trigger does not match "lets", which is how it
+  is often heard; write `(let's|lets)`. Likewise two words that may be heard as one need
+  `sound[ ]quiz`.
 - **A `{slot}` swallows everything,** so keep fixed words on both sides of it where you can, and
   never put two slots side by side.
 
@@ -155,8 +158,9 @@ Forgetting `await` is the most common mistake: the line then does nothing.
 Nothing else from `jarvis_core`, and no third-party library unless the person who asked for the
 plugin has approved adding it to the project.
 
-Do not use: `print` or `input`; the `random` module (use `jarvis.random`); `time.sleep` (it freezes
-the whole hub; use `await jarvis.wait(seconds)`); threads or subprocesses; files of your own (use
+Do not use: `print` or `input`; the `random` module (use `jarvis.random`); `datetime.now()`,
+`date.today()` or `time.time()` (use `jarvis.now()`); `time.sleep` (it freezes the whole hub; use
+`await jarvis.wait(seconds)`); threads or subprocesses; files of your own (use
 `jarvis.store`); the network (use `jarvis.home` for the home; nothing else is reachable).
 
 ## 5. The `jarvis` object: talking
@@ -237,7 +241,8 @@ answer.
   ```
 
 - After `Stopped` you may `say` but must not `ask` again. A plugin that asks anyway is ended on the
-  spot. You cannot switch stopping off.
+  spot with "Okay, stopped.", and whatever goodbye it had said is lost. You cannot switch stopping
+  off.
 
 Do not use those words as valid answers in your own questions.
 
@@ -268,6 +273,13 @@ plays out the same way every time they run. The `random` module would make your 
 
 `jarvis.log` is a standard logger: `jarvis.log.info("round finished")`. **Never log what the user
 said,** and never put it in an exception message. The log is for what the plugin did.
+
+### The date and time
+
+`jarvis.now()` returns the date and time now, as a `datetime` in the home's time zone. Use it for
+every "today", "this evening" or "a week ago": `jarvis.now().date().isoformat()` is a good thing to
+keep in `jarvis.store`. Tests set it (section 11); the `datetime` module's own clock cannot be set
+and would make date-dependent tests fail on other days. It is not awaited.
 
 ### Also there
 
@@ -322,8 +334,32 @@ it has consequences:
    runs often.
 5. **If the user does not answer a question the hub asked unasked,** the plugin simply never
    continues (as with any unanswered question).
-6. **All of this needs the link to Home Assistant.** If it is down, `play`, `wait` and speaking
-   unasked raise `HomeError` (section 7). `say` and `ask` inside a conversation still work.
+6. **All of this needs the link to Home Assistant, and the platform checks it at the right
+   moment.** The first `play` or `wait` checks the home *before* leaving the conversation. If the
+   home is down it raises `HomeError` (section 7) while the plugin can still be heard: catch it,
+   `say` what went wrong, and return. `say` and `ask` inside a conversation never need the home.
+7. **Once on its own, `say` never raises.** If the hub cannot be reached at that point, the words
+   are lost and the failure is logged; the plugin is not told. `play`, `wait` and `ask` on their
+   own do raise `HomeError`, but there is then nobody to tell. So do not write an apology after a
+   failure that happens on its own; it will not be heard. A media id that does not exist fails
+   this way: the reply has been given, `play` raises, and the rest is silence.
+
+### Putting things back
+
+If a plugin changes something for the length of a game (dims a lamp, say), undo it in a `finally`:
+
+```python
+async def run(jarvis, request):
+    await jarvis.home.call("light.turn_off", LAMP)
+    try:
+        await play_the_game(jarvis)
+    finally:
+        await jarvis.home.call("light.turn_on", LAMP)
+```
+
+The `finally` runs however the game ends: normally, on `Stopped`, on an error, and when the user
+walks away from a question and the plugin is dropped five minutes later. In that last case the
+function is cancelled where it waits, so do only quick tidying there, and do not `ask`.
 
 ## 7. The home
 
@@ -447,8 +483,14 @@ async def on_schedule(jarvis, job):
 | `at` | A 24-hour time, `"HH:MM"`, in the home's time zone. Runs once a day |
 | `every` | A number and a unit: `"90s"`, `"15m"`, `"2h"`. At least 30 seconds. The first run is one whole interval after the service starts |
 
-Exactly one of `at` or `every` per schedule. A schedule that comes due while the service is not
-running is skipped, not run late; `every` simply starts counting again.
+Exactly one of `at` or `every` per schedule.
+
+- **Missed runs are skipped.** If the service was not running at an `at` time, that day's run does
+  not happen; when the service starts after the time has passed, it waits for tomorrow. `every`
+  starts counting afresh.
+- **A schedule never overlaps itself.** If its last run has not finished (it asked a question and
+  is still waiting, say), the next one is skipped.
+- **`on_schedule` is not told the time.** `job` has only `name`. Use `jarvis.now()`.
 
 ### Rules for both
 
@@ -457,7 +499,9 @@ running is skipped, not run late; `every` simply starts counting again.
   chime, by the house's default hub.
 - **Most events and schedules should say nothing.** Record something in `jarvis.store`, change
   something in the home, and return. Speak only when the listener would want to be interrupted.
-- **Do not speak while an alarm or timer is ringing.** On `hub_alarm_started`, stay silent.
+- **Do not speak while an alarm or timer is ringing.** On `hub_alarm_started`, stay silent. A
+  schedule that speaks should first check the entity `input_boolean.hub_alarm_ringing`, which is
+  `"on"` while an alarm rings (list it under `[home] entities`), and stay silent if it is.
 - An error in `on_event` or `on_schedule` is logged; if the plugin had started speaking, the hub
   says "Sorry, something went wrong with that."
 
@@ -520,11 +564,14 @@ def test_a_whole_conversation():
 | Call | Meaning |
 |---|---|
 | `PluginTester("name")` | Loads the plugin from `jarvis-core/plugins/name`. A path to any plugin folder also works. Raises `PluginError` with the reason if the plugin cannot be loaded |
-| `PLUGIN.conversation(seed=0, store=None, home=None)` | A fresh start. `jarvis.random` is exactly `random.Random(seed)`, with nothing drawn from it beforehand. `store={...}` sets the saved data beforehand (`store={}` for none); without it, the data left by earlier conversations from the same tester is used. `home={...}` sets the entities in the stand-in home (below) |
+| `PLUGIN.conversation(seed=0, store=None, home=None, now=None)` | A fresh start. `jarvis.random` is exactly `random.Random(seed)`, with nothing drawn from it beforehand. `store={...}` sets the saved data beforehand (`store={}` for none); without it, the data left by earlier conversations from the same tester is used. `home={...}` sets the entities in the stand-in home (below). `now=datetime(...)` is what `jarvis.now()` returns; without it, noon on 1 January 2030 |
+| `talk.now = datetime(...)` | Changes what `jarvis.now()` returns from here on |
 | `talk.say(text)` | Says `text` to the hub. The first `say` must match a trigger, or it raises `AssertionError`; so does a `say` after it is over |
 | `talk.event(type, data=None)` | Fires an event at the plugin, starting `on_event`. Raises `AssertionError` if the plugin does not listen for it |
 | `talk.schedule(name)` | Runs the schedule as if it had come due, starting `on_schedule` |
-| `talk.tick(now)` | Tells the scheduler what time it is (a `datetime`), to test *when* a schedule fires. The first tick only starts the clock |
+| `talk.tick(now)` | Tells the scheduler what time it is (a `datetime`), to test *when* a schedule fires, and sets `talk.now` to match. The first tick only starts the clock. The service counts as running between ticks, however far apart they are, so a tick after an `at` time fires that day's run; to test a missed run, make the *first* tick later than the `at` time |
+| `talk.abandon()` | Walks away: the question the plugin asked is never answered, as after five minutes of silence on the hub. The function is ended and its `finally` blocks run |
+| `later(now, minutes=5)` | Imported from `jarvis_core.testing` beside `PluginTester`: `now` plus a time difference, for readable `tick` tests |
 | `PLUGIN.matches(text)` | Whether `text` would start the plugin |
 | `PLUGIN.schedules`, `PLUGIN.listens_for` | The schedule names and event types the plugin declares |
 
@@ -538,23 +585,24 @@ question was a reply or was asked unasked.
 | Attribute | Meaning |
 |---|---|
 | `talk.listening` | `True` if the plugin asked a question and is waiting |
-| `talk.finished` | `True` if the plugin has nothing more to do |
-| `talk.failed` | `True` if the last reply was a crash or a timeout |
+| `talk.finished` | `True` if, after the last call, the plugin is neither waiting for an answer nor still running. `event`, `schedule` and `tick` can be called again afterwards; only `say` cannot |
+| `talk.failed` | `True` if a plugin function ended in an error or a timeout during the last call, whether in a conversation or on its own |
 | `talk.store` | The plugin's saved data now |
 | `talk.calls` | Every service called, in order: a list of `(service, data)`, for example `[("light.turn_on", {"entity_id": "light.desk"})]` |
 | `talk.state(entity_id)` | An entity's state in the stand-in home, or `None` |
 | `talk.played` | Every media id played, in order |
 | `talk.fired` | Every event fired, in order: a list of `(type, data)` |
-| `talk.heard` | What came out of the hub **unasked**, in order: `("say", text)`, `("play", media)` and `("chime", "")`. Replies inside a conversation are not in it. Use it to check the order of speech and sound |
+| `talk.heard` | What came out of the hub **unasked**, in order: `("say", text)`, `("play", media)` and `("chime", "")`. Replies inside a conversation are not in it; a reply is always heard in full before anything in `heard` that follows it. Use it to check the order of speech and sound |
 | `talk.transcript` | A list of `(what happened, what the hub said)` pairs |
 | `talk.home.unreachable = True` | Makes every home call fail from then on, to test `HomeError` handling |
 
 ### The stand-in home
 
 `home={"light.desk": "on", "sensor.temp": ("21.5", {"unit": "C"})}` gives it entities: a state, or a
-state and attributes. Entities you do not list do not exist, so `state()` returns `None` for them.
-`turn_on`, `turn_off` and `toggle` on any entity change its state to `"on"` or `"off"`; every other
-service is only recorded in `talk.calls`. An event the plugin fires is delivered straight back to
+state and attributes. Entities you do not list do not exist: `state()` returns `None` for them, and
+a call that targets one is recorded in `talk.calls` but changes nothing. `turn_on`, `turn_off` and
+`toggle` on an entity that exists change its state to `"on"` or `"off"`; every other service is
+only recorded. An event the plugin fires is delivered straight back to
 its own `on_event` if it listens for that event.
 
 ```python
@@ -583,6 +631,9 @@ And if the plugin uses them:
    stay silent (`== ""`).
 10. **Schedules:** each one with `talk.schedule`, and at least one check with `talk.tick` that it
     fires when intended.
+11. **Dates:** anything that depends on the day, with `now=` and `talk.now`.
+12. **Walking away:** if the plugin changed the home, `talk.abandon()` at a question and check it
+    was put back.
 
 When the outcome depends on chance, either pass a `seed` and work out what it will produce the same
 way the plugin does (see `demo_guessing_game`'s tests), or set up `store` so the path is fixed.
@@ -626,16 +677,20 @@ The `...>` prompt means the plugin is waiting for an answer.
 | `/plugins` | Lists the plugins |
 | `/event NAME` | Fires an event at the plugins that listen for it |
 | `/schedule PLUGIN NAME` | Runs one of a plugin's schedules now |
+| `/set ENTITY STATE` | Sets an entity's state in the pretend home, for example `/set light.desk on` |
 | `/new` | Starts a new conversation |
 | `/quit` | Leaves |
 
 The console never touches the real home. Plugins get a stand-in: every entity exists and starts
-"off", service calls and events are printed, sound is described instead of played, and a `wait`
-really waits. Schedules run on the computer's clock while the console is open.
+"off" (use `/set` to change one), service calls and events are printed, sound is described instead
+of played, and a `wait` really waits. `/event` and `/schedule` print which plugins ran, since a
+plugin that reacts silently shows nothing else. Schedules run on the computer's clock while the
+console is open, and `jarvis.now()` is the computer's clock.
 
 Unlike the tests, the console uses real saved data, in `jarvis-core/data/<name>.json` (a folder git
-ignores). A game played there counts towards the plugin's saved scores on that machine. Delete the
-file to start clean; it is the one thing outside your plugin's folder you may delete.
+ignores). A game played there counts towards the plugin's saved scores on that machine. Other
+plugins write there too when an event reaches them. Files in `jarvis-core/data/` are the one thing
+outside your plugin's folder you may delete; delete yours to start clean.
 
 **Edit while it runs.** Save `plugin.py` or `plugin.toml` and the next request uses the new version;
 there is nothing to restart. Anything already in progress finishes on the old version. If an edit
@@ -674,7 +729,8 @@ names it relies on, so the person installing it can check they exist.
 | Something in `jarvis.store` is not a JSON type | the reply is spoken normally | Nothing is saved, and the log says so |
 | The plugin touches something not in `[home]` | whatever the plugin says on `NotAllowed`, else the apology | `NotAllowed` is raised; nothing is done to the home |
 | Home Assistant is unreachable | whatever the plugin says on `HomeError`, else the apology | `HomeError` is raised |
-| A media id does not exist | usually silence where the clip should be | Home Assistant rejects it and `HomeError` is raised from `play` |
+| A media id does not exist | the reply so far, then silence | Home Assistant rejects it and `HomeError` is raised from `play`, by which time the plugin is on its own and cannot be heard |
+| The hub cannot be reached while a plugin speaks on its own | nothing | The words are lost and the failure is logged; `say` does not raise |
 
 ## 15. What plugins cannot do
 
@@ -687,6 +743,9 @@ names it relies on, so the person installing it can check they exist.
   the plugin can see. `play` returns when the clip ends.
 - **Show anything.** There is no screen.
 - **Run something missed while the service was off.**
+- **Know whether something spoken unasked was actually heard.**
+- **Be told when one entity changes.** A plugin reads states when it runs; to react to a change,
+  someone must fire an event for it.
 
 Do not try to work around these.
 
