@@ -116,6 +116,11 @@ class JarvisCoreConversationEntity(conversation.ConversationEntity, conversation
             conversation_id=chat_log.conversation_id,
             language=user_input.language,
             device_id=user_input.device_id,
+            # Which hub this came from, so a plugin can speak through it later; and
+            # the note Home Assistant passes along when the hub started the
+            # conversation itself, which tells Jarvis Core which plugin asked.
+            satellite_id=user_input.satellite_id,
+            extra_system_prompt=user_input.extra_system_prompt,
             stage=stage,
             timeout=timeout,
         )

@@ -1,0 +1,12 @@
+# A dummy plugin for testing the platform: firing events and reacting to them.
+name = "demo_events"
+description = "Test plugin: fires a test event, reacts to it, and counts alarms that start."
+version = "0.1.0"
+triggers = [
+    "test fire [the|an] event",
+    "test [the] event count",
+]
+
+[home]
+fire = ["jarvis_test_event"]
+listen = ["jarvis_test_event", "hub_alarm_started"]

@@ -333,7 +333,7 @@ def test_a_good_plugin_loads(plugins):
         ('name = "Bad-Name"\ndescription = "x"\ntriggers = ["start it now"]\n', "`name` must be"),
         ('name = "other"\ndescription = "x"\ntriggers = ["start it now"]\n', "they must match"),
         ('name = "thing"\ntriggers = ["start it now"]\n', "`description` is missing"),
-        ('name = "thing"\ndescription = "x"\n', "`triggers` must be a list"),
+        ('name = "thing"\ndescription = "x"\n', "no `triggers` to start it"),
         ('name = "thing"\ndescription = "x"\ntriggers = []\n', "`triggers` must be a list"),
         ('name = "thing"\ndescription = "x"\ntriggers = "start it now"\n', "`triggers` must be a list"),
         ('name = "thing"\ndescription = "x"\ntriggers = ["play (the game"]\n', "not written correctly"),
@@ -355,7 +355,7 @@ def test_bad_manifests_are_refused_with_a_reason(plugins, manifest, expected):
 @pytest.mark.parametrize(
     ("code", "expected"),
     [
-        ("x = 1\n", "no `run` function"),
+        ("x = 1\n", "no `run`, `on_event` or `on_schedule` function"),
         ("def run(jarvis, request):\n    pass\n", "`async def`"),
         ("async def run(jarvis):\n    pass\n", "exactly two arguments"),
         ("import a_module_that_does_not_exist\n", "failed while loading"),
@@ -478,7 +478,7 @@ def test_the_tester_reports_why_a_plugin_cannot_load(plugins):
     from jarvis_core.plugin_loader import PluginError
 
     write_plugin(plugins, "thing", "x = 1\n")
-    with pytest.raises(PluginError, match="no `run` function"):
+    with pytest.raises(PluginError, match="no `run`, `on_event` or `on_schedule` function"):
         PluginTester(plugins / "thing")
     with pytest.raises(PluginError, match="no plugin folder"):
         PluginTester("a_plugin_that_does_not_exist")
@@ -524,4 +524,4 @@ def test_listing_plugins_reports_problems_and_fails(settings, plugins, capsys):
     assert "ok        two_questions" in capsys.readouterr().out
     write_plugin(plugins, "thing", "x = 1\n")
     assert list_plugins(build_plugins(settings)) == 1
-    assert "LEFT OUT  thing: plugin.py has no `run` function" in capsys.readouterr().out
+    assert "LEFT OUT  thing: plugin.py has no `run`, `on_event` or `on_schedule` function" in capsys.readouterr().out

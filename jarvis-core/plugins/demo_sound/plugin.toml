@@ -1,0 +1,8 @@
+# A dummy plugin for testing the platform: playing a sound, then asking.
+name = "demo_sound"
+description = "Test plugin: plays the test tune on the hub and asks whether it was heard."
+version = "0.1.0"
+triggers = [
+    "test [the] sound",
+    "play [the] test (tune|sound)",
+]

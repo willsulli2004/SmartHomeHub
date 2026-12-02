@@ -1,0 +1,8 @@
+# A dummy plugin for testing the platform: the hub speaks first, after a wait.
+name = "demo_ask_later"
+description = "Test plugin: waits ten seconds, then has the hub ask a question without being spoken to."
+version = "0.1.0"
+triggers = [
+    "test ask me later",
+    "test [the] hub asking first",
+]

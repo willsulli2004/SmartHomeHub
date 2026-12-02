@@ -1,7 +1,8 @@
 """The HTTP side: how the Home Assistant integration talks to Jarvis Core.
 
     GET  /v1/health     -> {"ok": true, "version": "..."}
-    POST /v1/converse   <- {"text", "conversation_id", "language", "device_id", "stage"}
+    POST /v1/converse   <- {"text", "conversation_id", "language", "device_id", "satellite_id",
+                            "extra_system_prompt", "stage"}
                         -> {"action": "reply", "speech", "continue_conversation", "handled_by"}
                         or {"action": "home_assistant"}
 
@@ -78,6 +79,10 @@ async def _converse(request: web.Request) -> web.Response:
         conversation_id=conversation_id,
         language=body.get("language") if isinstance(body.get("language"), str) else "en",
         device_id=body.get("device_id") if isinstance(body.get("device_id"), str) else None,
+        satellite_id=body.get("satellite_id") if isinstance(body.get("satellite_id"), str) else None,
+        extra_system_prompt=(
+            body.get("extra_system_prompt") if isinstance(body.get("extra_system_prompt"), str) else None
+        ),
     )
     router = request.app[ROUTER_KEY]
     if stage == "fallback":

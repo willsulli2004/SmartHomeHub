@@ -1,0 +1,11 @@
+# A dummy plugin for testing the platform: doing something on a schedule.
+name = "demo_schedule"
+description = "Test plugin: counts silently once a minute, and reports the count when asked."
+version = "0.1.0"
+triggers = [
+    "test [the] schedule count",
+]
+
+[[schedule]]
+name = "every_minute"
+every = "1m"

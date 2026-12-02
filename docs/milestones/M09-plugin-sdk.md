@@ -1,5 +1,5 @@
 # M09 — Plugin SDK: conversations
-Status: in review   Branch: `milestone/M09-plugin-sdk`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/16
+Status: merged   Branch: `milestone/M09-plugin-sdk`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/16
 
 ## Goal
 A feature becomes a folder dropped into Jarvis Core: written in plain Python, tested by typing or

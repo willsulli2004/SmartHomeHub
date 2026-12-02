@@ -1,0 +1,33 @@
+# Jarvis Core test helpers (M9b).
+#
+# Goes on Home Assistant at /config/packages/hub_jarvis.yaml (see homeassistant/README.md).
+#
+# Jarvis Core's test plugins (jarvis-core/plugins/demo_*) need something in the
+# home to read and change, and it must not be a real device. This is it.
+#
+#   Jarvis test switch   "test the switch" reads it, flips it and reads it again.
+#                        Watch it change under Settings, Devices & services, Helpers.
+#   Fire the Jarvis test event
+#                        Fires jarvis_test_event from Home Assistant's side, to
+#                        check that Jarvis Core hears events it did not fire
+#                        itself. The hub should say "The test event arrived."
+#
+# Nothing here is used by alarms, timers or the robot. Deleting this file only
+# breaks the test plugins.
+
+input_boolean:
+  # Entity id: input_boolean.jarvis_test_switch
+  jarvis_test_switch:
+    name: Jarvis test switch
+    icon: mdi:test-tube
+
+script:
+  # Entity id: script.jarvis_fire_test_event
+  jarvis_fire_test_event:
+    alias: Fire the Jarvis test event
+    icon: mdi:broadcast
+    mode: single
+    sequence:
+      - event: jarvis_test_event
+        event_data:
+          from: home_assistant
