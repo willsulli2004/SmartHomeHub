@@ -1,0 +1,96 @@
+# Hub timers (M8b): tells other devices which voice timers are running.
+#
+# Goes on Home Assistant at /config/packages/hub_timers.yaml (see homeassistant/README.md).
+#
+# Timers are Home Assistant's own voice timers ("set a timer for 5 minutes").
+# Home Assistant keeps them inside the voice assistant and shows them nowhere,
+# so this package gets them from the satellite: every time a timer starts,
+# changes, is cancelled or finishes, the satellite sends the event
+# esphome.hub_timers_changed with its full list (firmware/satellite/packages/voice.yaml).
+#
+#   satellite event -> sensor.hub_timers -> retained MQTT message hub/timer/state
+#
+# The message is described in docs/robot-integration.md. Nothing here sets,
+# changes or rings a timer; it only reports.
+#
+# Needs "Allow the device to perform Home Assistant actions" switched on for the
+# satellite in the ESPHome integration, or the event never arrives.
+
+template:
+  # The satellite's timer list, as of its last report. The state is how many
+  # timers there are; the list itself is in the "timers" attribute, already in
+  # the shape hub/timer/state uses:
+  #
+  #   running: {"id", "name", "state": "running", "ends_epoch": <seconds since 1970, UTC>}
+  #   paused:  {"id", "name", "state": "paused", "seconds_left": <seconds>}
+  #
+  # A running timer is stored with the moment it ends, worked out when the
+  # report arrives, so a listener can count down by its own clock and no message
+  # is needed every second. Entity id: sensor.hub_timers
+  - trigger:
+      - trigger: event
+        event_type: esphome.hub_timers_changed
+    sensor:
+      - name: Hub timers
+        unique_id: hub_timers
+        icon: mdi:timer-outline
+        state: "{{ trigger.event.data.timers | from_json | count }}"
+        attributes:
+          timers: >-
+            {% set arrived = now().timestamp() | round(0) | int %}
+            {% set ns = namespace(items=[]) %}
+            {% for t in trigger.event.data.timers | from_json %}
+              {% if t.active %}
+                {% set ns.items = ns.items + [{'id': t.id, 'name': t.name, 'state': 'running',
+                                               'ends_epoch': arrived + (t.seconds_left | int)}] %}
+              {% else %}
+                {% set ns.items = ns.items + [{'id': t.id, 'name': t.name, 'state': 'paused',
+                                               'seconds_left': t.seconds_left | int}] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.items }}
+
+automation:
+  # Keeps a retained message on hub/timer/state with the timers and whether the
+  # hub is ringing for one that finished. Retained, so a device that connects
+  # later gets the current picture at once.
+  #
+  # "ringing" is true while the satellite rings and no alarm is going off: the
+  # satellite has one Ringing sensor for both, and input_boolean.hub_alarm_ringing
+  # (packages/hub_alarms.yaml) says when it is an alarm.
+  #
+  # When an alarm stops, Home Assistant clears its own flag a moment before the
+  # satellite reports that it stopped ringing. Waiting a second after a ringing
+  # change keeps that moment from being published as a timer ringing.
+  - id: hub_timers_publish_state
+    alias: "Hub timers: publish the timer state"
+    mode: queued
+    max: 10
+    trigger:
+      - trigger: state
+        entity_id: sensor.hub_timers
+      - trigger: state
+        entity_id:
+          - binary_sensor.satellite_hub_ringing
+          - input_boolean.hub_alarm_ringing
+        id: ringing
+      - trigger: homeassistant
+        event: start
+    action:
+      - if:
+          - condition: trigger
+            id: ringing
+        then:
+          - delay: "00:00:01"
+      - action: mqtt.publish
+        data:
+          topic: hub/timer/state
+          qos: 1
+          retain: true
+          payload: >-
+            {{ {
+              'timers': state_attr('sensor.hub_timers', 'timers') or [],
+              'ringing': is_state('binary_sensor.satellite_hub_ringing', 'on')
+                         and not is_state('input_boolean.hub_alarm_ringing', 'on'),
+              'ts': utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+            } | to_json }}

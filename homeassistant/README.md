@@ -8,6 +8,7 @@ are in sections 14 and 15 of [docs/setup/home-assistant.md](../docs/setup/home-a
 |---|---|---|
 | `packages/hub_alarms.yaml` | `/config/packages/hub_alarms.yaml` | Alarm helpers, scripts, automations and voice intents (M5) |
 | `packages/hub_robot.yaml` | `/config/packages/hub_robot.yaml` | Robot online and state entities, and the retained alarm schedule the robot reads (M6) |
+| `packages/hub_timers.yaml` | `/config/packages/hub_timers.yaml` | The satellite's voice timers as `sensor.hub_timers`, and the retained `hub/timer/state` message other devices read (M8b) |
 | `custom_sentences/en/hub_alarms.yaml` | `/config/custom_sentences/en/hub_alarms.yaml` | The spoken alarm phrases (M5) |
 | `dashboards/hub_alarms.yaml` | pasted into a dashboard's raw configuration editor | The Alarms dashboard for the app: set alarms and tune how timers and alarms ring (M5), plus a Robot page (M6) |
 | `custom_components/jarvis_core/` | `/config/custom_components/jarvis_core/` | The integration that makes Jarvis Core the conversation agent (M8, section 16 of the guide). Its service is `jarvis-core/` |
