@@ -1,5 +1,5 @@
 # M08b — Timer state for other devices
-Status: in review   Branch: `milestone/M08b-timer-state`   PR: PR_LINK
+Status: in review   Branch: `milestone/M08b-timer-state`   PR: https://github.com/willsulli2004/SmartHomeHub/pull/18
 
 ## Goal
 Other devices on the home network can see the hub's voice timers: which are running or paused, when
