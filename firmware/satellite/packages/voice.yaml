@@ -5,6 +5,13 @@
 # player in audio.yaml. No audio leaves the device until the wake word is heard.
 #
 # A second on-device word, "stop", silences a ringing timer (see alarm.yaml).
+#
+# Timers belong to Home Assistant. Whenever one starts, changes, is cancelled or
+# finishes, the satellite sends Home Assistant the event esphome.hub_timers_changed
+# with the full list of timers it now has. Home Assistant publishes that on MQTT
+# (hub/timer/state, in homeassistant/packages/hub_timers.yaml) so other devices
+# can show a countdown. For the event to arrive, "Allow the device to perform Home
+# Assistant actions" must be on for this device in the ESPHome integration.
 
 substitutions:
   # Digital microphone gain, 1 to 64 (each doubling adds 6 dB).
@@ -20,6 +27,25 @@ substitutions:
   # 0. Raise the gain if the wake word is missed from across the room; lower it if
   # the peak touches 0.
   mic_gain_factor: "4"
+
+esphome:
+  includes:
+    - includes/hub_timers.h
+
+script:
+  # Tells Home Assistant which timers the satellite has now. gone_id is the
+  # timer that was just cancelled or just finished ("" for none): the voice
+  # assistant still lists it at that moment, so it is left out.
+  - id: timers_report
+    mode: queued
+    max_runs: 5
+    parameters:
+      gone_id: string
+    then:
+      - homeassistant.event:
+          event: esphome.hub_timers_changed
+          data:
+            timers: !lambda return hub_timers::to_json(id(va).get_timers(), gone_id);
 
 micro_wake_word:
   id: mww
@@ -76,6 +102,10 @@ voice_assistant:
           binary_sensor.is_off: mute_button
         then:
           - micro_wake_word.start:
+    # Home Assistant may have restarted: give it the timer list again.
+    - script.execute:
+        id: timers_report
+        gone_id: ""
   on_client_disconnected:
     - voice_assistant.stop:
     - micro_wake_word.stop:
@@ -103,8 +133,25 @@ voice_assistant:
   on_error:
     - script.execute: status_light_error
   # Timers are set, checked and cancelled by Home Assistant's own voice commands.
-  # Home Assistant tells the satellite when one finishes; the satellite rings.
+  # Home Assistant tells the satellite about every change; the satellite passes
+  # the list on (timers_report above) and rings when one finishes.
+  on_timer_started:
+    - script.execute:
+        id: timers_report
+        gone_id: ""
+  # Updated covers pausing, resuming and adding or removing time.
+  on_timer_updated:
+    - script.execute:
+        id: timers_report
+        gone_id: ""
+  on_timer_cancelled:
+    - script.execute:
+        id: timers_report
+        gone_id: !lambda return timer.id;
   on_timer_finished:
+    - script.execute:
+        id: timers_report
+        gone_id: !lambda return timer.id;
     - script.execute: timer_ring
 
 sensor:

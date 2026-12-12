@@ -3,7 +3,7 @@
 # This file holds the board, network and update settings. Everything else lives in
 # packages/, one file per function:
 #   packages/audio.yaml     mic, DAC/amp output, amp mute, media player, speaker level cap
-#   packages/voice.yaml     "Hey Jarvis" wake word and the voice assistant
+#   packages/voice.yaml     "Hey Jarvis" wake word, the voice assistant, and reporting timers
 #   packages/controls.yaml  mute button and volume knob
 #   packages/leds.yaml      status colours and volume display on the LED ring
 #   packages/alarm.yaml     ringing for timers and alarms, and their settings
@@ -24,7 +24,7 @@ substitutions:
   friendly_name: Satellite Hub
   # Shown in Home Assistant on the device page as "Firmware". Bump it for every
   # build that gets flashed, so the running build can be identified.
-  firmware_version: "0.6.0"
+  firmware_version: "0.7.0"
 
 esphome:
   name: ${name}
