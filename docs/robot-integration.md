@@ -79,6 +79,7 @@ Every payload is JSON in UTF-8. Timestamps named `ts` are ISO 8601 in UTC with a
 | `hub/alarm/schedule` | hub → robot | 1 | yes | whenever the set alarms change |
 | `hub/alarm/start` | hub → robot | 1 | no | an alarm goes off |
 | `hub/alarm/stop` | hub → robot | 1 | no | the alarm stops, for any reason |
+| `hub/timer/state` | hub → displays | 1 | yes | a voice timer starts, changes, is cancelled or finishes, or the hub starts or stops ringing for one (M8b). The robot ignores it. |
 | `alarmbot/status` | robot → all | 1 | yes | on connect; `offline` by Last Will |
 | `alarmbot/state` | robot → all | 1 | yes | every time the robot's state changes |
 | `alarmbot/telemetry` | robot → all | 0 | no | 5 a second while fleeing, one every 10 s otherwise |
@@ -123,6 +124,30 @@ The alarms that are set. Retained, so the robot receives it the moment it subscr
 `reason` is `caught` (the hub accepted the robot's report), `user` (stopped at the hub by knob, voice
 or the app) or `timeout` (nobody stopped it; 10 minutes by default). Whatever the reason, the robot
 stops.
+
+### `hub/timer/state`
+The hub's voice timers, for devices that show a countdown (added in M8b; the robot does not use it).
+Retained, and the whole picture each time: a message replaces the one before.
+
+```json
+{"timers": [{"id": "01ABC", "name": "pizza", "state": "running", "ends_epoch": 1795618800},
+            {"id": "01DEF", "name": "", "state": "paused", "seconds_left": 240}],
+ "ringing": false, "ts": "2026-12-12T23:00:42Z"}
+```
+
+| Field | Meaning |
+|---|---|
+| `timers` | every timer the satellite has, in no particular order. Empty when there is none. |
+| `id` | identifies the timer for as long as it lives |
+| `name` | the name it was given by voice ("pizza"), or `""` |
+| `state` | `running` or `paused` |
+| `ends_epoch` | running timers only: when it finishes, in seconds since 1970 UTC. Count down with your own clock; no message is sent each second. |
+| `seconds_left` | paused timers only: what is left |
+| `ringing` | `true` while the hub is ringing for a finished timer (not for an alarm) |
+| `ts` | when the message was published |
+
+A finished or cancelled timer simply leaves the list. A listener must cope with a retained message
+that is old: a running timer whose `ends_epoch` has passed, with `ringing` false, is over.
 
 ### `alarmbot/status`
 ```json

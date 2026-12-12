@@ -27,6 +27,7 @@ extras and M6's analytics before cutting alarms or the robot link.
 | # | Milestone | Status |
 |---|---|---|
 | M8 | Jarvis Core | merged |
+| M8b | Timer state for other devices | in review |
 | M9 | Plugin SDK: conversations | in review |
 | M9b | Plugin SDK: the home | planned |
 | M10 | Alarms become a plugin | planned |
@@ -276,6 +277,16 @@ able to build automations and plugins. None of this is planned as milestones yet
   M9's follow-up questions are the mechanism.
 - **A safe way to add what it writes:** generated automations and plugins reviewed before they run.
 
+### M8b — Timer state for other devices
+Added on December 12th, 2026 (Will's decision), so that his LED grid display, a separate project, can
+show a countdown for the hub's voice timers. Until now a running timer was visible nowhere.
+- **Satellite:** on every timer change (started, paused or resumed, cancelled, finished) it sends
+  Home Assistant the event `esphome.hub_timers_changed` with its full timer list.
+- **Home Assistant:** a new package, `hub_timers.yaml`, keeps the list in `sensor.hub_timers` and
+  publishes the retained MQTT message `hub/timer/state`, with a `ringing` flag for a finished timer.
+- **Not in this milestone:** a countdown on the hub's own LED ring (still in the backlog), and any
+  change to how timers are set or how they ring.
+
 ### M9 — Plugin SDK: conversations
 Split in two on December 1st, 2026 (Will's decision): this half needs nothing new on the live
 system, and each half is testable alone.
@@ -342,7 +353,8 @@ system, and each half is testable alone.
     lowered DAC pin drive)
 - Web search for Claude's answers: a switch in Home Assistant's Anthropic integration, left off in M4
   (see section 13.4 of the Home Assistant setup guide)
-- A countdown on the LED ring while a timer runs
+- A countdown on the LED ring while a timer runs (since M8b the satellite reports its timers, so
+  the data for it exists)
 - More settings in the app: the other status colours (listening, thinking, speaking), the silence
   between ring repeats, and a choice of ring sound
 - Snooze, repeating alarms, and more than five alarms
